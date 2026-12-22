@@ -63,6 +63,7 @@ import { SimulationClient } from "./simulation/client.ts";
 import type { CulturalState, CultureTraits, RegionSimulationInput, SimulationInputs } from "./simulation/types.ts";
 import type { Capabilities, EvolutionEra } from "./simulation/evolution.ts";
 import { disposeEraMonument, ERA_MONUMENT_TITLES, makeEraMonument, updateEraMonument } from "./era-monuments";
+import { chooseCouncilAutoOption, pickNextDilemma, practiceFromDilemmaOption, type DilemmaOption, type HistoricalDilemma } from "./dilemmas";
 import { exchangeRegions, type NetworkConnection, type NetworkRegion } from "./simulation/network.ts";
 import { forkCulture, shouldSocietyCollapse, shouldSocietyFragment } from "./simulation/lineage.ts";
 import { generatePersonName } from "./simulation/culture.ts";
@@ -238,6 +239,9 @@ export class Game {
   private eraMonument: THREE.Group | null = null;
   private monumentEra: EvolutionEra | null = null;
   private monumentTarget = new THREE.Vector3();
+  private readonly seenDilemmas = new Set<string>();
+  private activeDilemma: { dilemma: HistoricalDilemma; remaining: number; duration: number } | null = null;
+  private nextDilemmaYear = 8;
   private lastSavedSpeed = 4;
   private lastChronicleCheckpointYear = 0;
   private readonly directiveHistory: string[] = [];
@@ -862,6 +866,9 @@ export class Game {
     });
     document.querySelector<HTMLButtonElement>("#close-inspector")?.addEventListener("click", () => {
       this.selectionRing.visible = false;
+    });
+    document.querySelector<HTMLButtonElement>("#dilemma-auto")?.addEventListener("click", () => {
+      this.autoResolveActiveDilemma();
     });
   }
 
@@ -2042,19 +2049,50 @@ export class Game {
   private makeTradeBoat(): THREE.Group {
     const boat = new THREE.Group();
     const hullMaterial = new THREE.MeshStandardMaterial({ color: 0x6f4631, roughness: 0.82, flatShading: true });
-    const sailMaterial = new THREE.MeshStandardMaterial({ color: 0xf1ddb0, roughness: 0.8, flatShading: true, side: THREE.DoubleSide });
+    const trimMaterial = new THREE.MeshStandardMaterial({ color: 0x9b6b43, roughness: 0.78, flatShading: true });
+    const sailMaterial = new THREE.MeshStandardMaterial({ color: 0xf6e6c2, roughness: 0.76, flatShading: true, side: THREE.DoubleSide });
     const cargoMaterial = new THREE.MeshStandardMaterial({ color: 0xbe8646, roughness: 0.9, flatShading: true });
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.13, 0.26), hullMaterial);
-    hull.position.y = 0.04;
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.025, 0.5, 6), hullMaterial);
-    mast.position.y = 0.3;
-    const sail = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.28), sailMaterial);
-    sail.position.set(0.04, 0.37, 0);
-    sail.rotation.y = Math.PI / 2;
+    const lanternMaterial = new THREE.MeshStandardMaterial({ color: 0xffebb0, emissive: 0xffa838, emissiveIntensity: 0.35, roughness: 0.3 });
+    const wakeMaterial = new THREE.MeshBasicMaterial({ color: 0xdaf4f7, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide });
+
+    // Orient ship along +Z (bow forward) so boat.rotation.y points cleanly toward destination.
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.66), hullMaterial);
+    hull.position.y = 0.05;
+    const prow = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.28, 4), hullMaterial);
+    prow.rotation.x = Math.PI / 2;
+    prow.rotation.z = Math.PI / 4;
+    prow.position.set(0, 0.07, 0.43);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.2), trimMaterial);
+    cabin.position.set(0, 0.15, -0.2);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.026, 0.56, 6), hullMaterial);
+    mast.position.set(0, 0.34, 0.05);
+    const sail = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.32), sailMaterial);
+    sail.position.set(0, 0.4, 0.08);
+    const pennant = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.16, 3), new THREE.MeshStandardMaterial({ color: 0x58c9a8, roughness: 0.7 }));
+    pennant.rotation.x = -Math.PI / 2;
+    pennant.position.set(0, 0.63, -0.02);
     const cargo = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.14), cargoMaterial);
-    cargo.position.set(-0.2, 0.15, 0);
-    boat.add(hull, mast, sail, cargo);
+    cargo.position.set(0, 0.16, 0.22);
+    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), lanternMaterial);
+    lantern.position.set(0, 0.21, 0.48);
+    this.nightLights.push(lantern);
+
+    // Trailing white-water V-wake behind the stern (-Z).
+    const wakeGroup = new THREE.Group();
+    const wakeGeo = new THREE.PlaneGeometry(0.1, 0.95);
+    const wakeLeft = new THREE.Mesh(wakeGeo, wakeMaterial);
+    wakeLeft.rotation.x = -Math.PI / 2;
+    wakeLeft.rotation.z = -0.26;
+    wakeLeft.position.set(-0.18, 0.015, -0.78);
+    const wakeRight = new THREE.Mesh(wakeGeo, wakeMaterial);
+    wakeRight.rotation.x = -Math.PI / 2;
+    wakeRight.rotation.z = 0.26;
+    wakeRight.position.set(0.18, 0.015, -0.78);
+    wakeGroup.add(wakeLeft, wakeRight);
+
+    boat.add(hull, prow, cabin, mast, sail, pennant, cargo, lantern, wakeGroup);
     boat.userData.cargo = cargo;
+    boat.userData.wake = wakeGroup;
     boat.castShadow = true;
     return boat;
   }
@@ -2099,6 +2137,13 @@ export class Game {
       position.y = Math.max(0.12, position.y - 0.26) + Math.sin(time * 3.2 + route.progress * 8) * 0.025;
       route.boat.position.copy(position);
       route.boat.rotation.y = Math.atan2(to.x - from.x, to.z - from.z) + (route.direction < 0 ? Math.PI : 0);
+      route.boat.rotation.z = Math.sin(time * 2.4 + route.progress * 10) * (this.weather === "storm" ? 0.16 : 0.055);
+      route.boat.rotation.x = Math.cos(time * 1.9 + route.progress * 8) * 0.035;
+      const wake = route.boat.userData.wake as THREE.Group | undefined;
+      if (wake) {
+        const stretch = 0.85 + Math.sin(time * 4 + route.progress * 14) * 0.18;
+        wake.scale.set(1, 1, stretch);
+      }
       const cargo = route.boat.userData.cargo as THREE.Mesh | undefined;
       if (cargo) cargo.rotation.y = time * 1.8;
     }
@@ -3022,6 +3067,7 @@ export class Game {
       this.transmitCulture();
       this.tickTechniqueDisruption();
       this.checkCatastrophe(year);
+      if (!this.batchUpdating) this.maybeTriggerDilemma(year);
     }
 
     if (this.catastrophe && !this.catastrophe.resolved) {
@@ -4616,6 +4662,116 @@ export class Game {
     this.water.mesh.visible = cosmic < 0.98;
   }
 
+  private maybeTriggerDilemma(year: number): void {
+    if (this.activeDilemma || year < this.nextDilemmaYear) return;
+    const snap = this.simulation.snapshot;
+    const dilemma = pickNextDilemma(
+      {
+        year,
+        era: snap.era,
+        population: this.citizens().length,
+        food: this.food,
+        knowledge: this.technology,
+        disease: snap.ecology.disease,
+        forest: snap.ecology.forest,
+        minerals: snap.ecology.minerals,
+        neighbors: this.societies.size,
+        spacecraftMode: this.spacecraftMode,
+      },
+      this.seenDilemmas,
+      this.gameRandom.next(),
+    );
+    if (!dilemma) return;
+    this.seenDilemmas.add(dilemma.id);
+    this.nextDilemmaYear = year + 16 + Math.floor(this.gameRandom.next() * 12);
+    const duration = 18;
+    this.activeDilemma = { dilemma, remaining: duration, duration };
+    this.renderDilemmaCard(year);
+  }
+
+  private renderDilemmaCard(year: number): void {
+    const card = document.querySelector<HTMLElement>("#dilemma-card");
+    const active = this.activeDilemma;
+    if (!card || !active) return;
+    const eyebrow = document.querySelector<HTMLElement>("#dilemma-eyebrow");
+    const title = document.querySelector<HTMLElement>("#dilemma-title");
+    const prompt = document.querySelector<HTMLElement>("#dilemma-prompt");
+    const optionsEl = document.querySelector<HTMLElement>("#dilemma-options");
+    if (eyebrow) eyebrow.textContent = `Council Dilemma · Year ${year}`;
+    if (title) title.textContent = active.dilemma.title;
+    if (prompt) prompt.textContent = active.dilemma.prompt;
+    if (optionsEl) {
+      optionsEl.innerHTML = "";
+      for (const option of active.dilemma.options) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "dilemma-option";
+        const strong = document.createElement("strong");
+        strong.textContent = option.label;
+        const span = document.createElement("span");
+        span.textContent = option.summary;
+        btn.append(strong, span);
+        btn.addEventListener("click", () => this.resolveDilemma(option, false));
+        optionsEl.appendChild(btn);
+      }
+    }
+    card.classList.add("is-open");
+    card.setAttribute("aria-hidden", "false");
+  }
+
+  private tickActiveDilemma(dt: number): void {
+    if (!this.activeDilemma) return;
+    this.activeDilemma.remaining = Math.max(0, this.activeDilemma.remaining - dt);
+    const pct = (this.activeDilemma.remaining / this.activeDilemma.duration) * 100;
+    const bar = document.querySelector<HTMLElement>("#dilemma-timer-bar");
+    const text = document.querySelector<HTMLElement>("#dilemma-timer-text");
+    if (bar) bar.style.width = `${pct.toFixed(1)}%`;
+    if (text) text.textContent = `Council decides in ${Math.ceil(this.activeDilemma.remaining)}s`;
+    if (this.activeDilemma.remaining <= 0) {
+      this.autoResolveActiveDilemma();
+    }
+  }
+
+  private autoResolveActiveDilemma(): void {
+    if (!this.activeDilemma) return;
+    const picked = chooseCouncilAutoOption(
+      this.activeDilemma.dilemma,
+      this.simulation.snapshot.culture.traits,
+      this.directive,
+    );
+    this.resolveDilemma(picked, true);
+  }
+
+  private resolveDilemma(option: DilemmaOption, auto: boolean): void {
+    const active = this.activeDilemma;
+    if (!active) return;
+    this.activeDilemma = null;
+    const card = document.querySelector<HTMLElement>("#dilemma-card");
+    card?.classList.remove("is-open");
+    card?.setAttribute("aria-hidden", "true");
+
+    const eff = option.effects;
+    if (eff.food) this.food = Math.max(0, this.food + eff.food);
+    if (eff.wood) this.wood = Math.max(0, this.wood + eff.wood);
+    if (eff.gold) this.gold = Math.max(0, this.gold + eff.gold);
+    if (eff.mood) this.mood = Math.max(0, Math.min(100, this.mood + eff.mood));
+    if (eff.knowledge) this.technology += eff.knowledge;
+    if (eff.traits) {
+      for (const [k, delta] of Object.entries(eff.traits) as [keyof CultureTraits, number][]) {
+        const current = this.culturalInfluence[k] ?? 0.5;
+        this.culturalInfluence[k] = Math.max(0, Math.min(1, current + delta));
+      }
+    }
+    const practice = practiceFromDilemmaOption(option, this.simulation.snapshot.elapsedDays);
+    if (practice) this.simulation.addPractice(practice);
+    this.simulation.setStores({ food: this.food, wood: this.wood, gold: this.gold });
+
+    const actor = auto ? "The council resolved" : "Decree enacted on";
+    this.setHint(`${actor} ${active.dilemma.title}: “${option.label}.”`);
+    this.ambience.playMilestone();
+    this.refreshHud();
+  }
+
   private resize(): void {
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
@@ -4688,6 +4844,7 @@ export class Game {
       updateEraMonument(this.eraMonument, time);
     }
     this.ambience.update(time, this.weather, this.spacecraftMode);
+    this.tickActiveDilemma(dt);
     this.tuneQuality(dt);
     if (simDt > 0) {
       if (!this.spacecraftMode) {

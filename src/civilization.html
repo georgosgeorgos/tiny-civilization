@@ -54,6 +54,17 @@
         <button type="button" id="close-inspector" class="icon-close" aria-label="Close inspector">×</button>
         <div id="tile-inspector-body"></div>
       </section>
+      <section id="dilemma-card" class="hud dilemma-card" aria-live="polite" aria-hidden="true">
+        <div class="dilemma-head">
+          <span id="dilemma-eyebrow" class="dilemma-eyebrow">Council Dilemma</span>
+          <span id="dilemma-timer-text" class="dilemma-timer-text">Council decides in 18s</span>
+        </div>
+        <div class="dilemma-timer-track"><i id="dilemma-timer-bar"></i></div>
+        <h2 id="dilemma-title"></h2>
+        <p id="dilemma-prompt"></p>
+        <div id="dilemma-options" class="dilemma-options"></div>
+        <button type="button" id="dilemma-auto" class="dilemma-auto">Let the council decide now</button>
+      </section>
         <div id="event-banner" class="hud event-banner" style="display:none"></div>
         <p id="hint" class="hud hud-hint">The council is growing the camp. Write a directive to change its priorities.</p>
       <footer class="hud hud-bottom">
