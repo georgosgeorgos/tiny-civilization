@@ -1,5 +1,6 @@
 import { Game } from "./game";
 import { configFromPrompt, configFromSearch } from "./config";
+import { configFromLocation, presetById, shareableUrlFromConfig } from "./presets";
 import "./style.css";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#scene");
@@ -10,10 +11,12 @@ if (!canvas) {
 const setup = document.querySelector<HTMLDialogElement>("#setup");
 const form = document.querySelector<HTMLFormElement>("#setup-form");
 const start = () => {
-  const config = configFromSearch(window.location.search);
+  const config = configFromLocation(window.location.search, window.location.hash);
   const url = new URL(window.location.href);
-  url.searchParams.set("seed", String(config.seed));
-  window.history.replaceState(null, "", url);
+  if (!url.searchParams.has("seed") && !url.hash.includes("seed=")) {
+    url.searchParams.set("seed", String(config.seed));
+    window.history.replaceState(null, "", url);
+  }
   return new Game(canvas, config);
 };
 // A civilization should be observable immediately; setup is an optional new-world action.
@@ -59,6 +62,32 @@ function selectChoice(button: HTMLButtonElement): void {
 }
 
 form?.querySelectorAll<HTMLButtonElement>("[data-choice]").forEach((button) => button.addEventListener("click", () => selectChoice(button)));
+form?.querySelectorAll<HTMLButtonElement>("[data-preset]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const preset = presetById(button.dataset.preset ?? "");
+    if (!preset || !form) return;
+    form.querySelectorAll<HTMLButtonElement>("[data-preset]").forEach((other) => other.classList.toggle("is-selected", other === button));
+    const pairs: [string, string][] = [
+      ["origin", preset.config.origin],
+      ["archetype", preset.config.archetype],
+      ["goal", preset.config.goal],
+    ];
+    for (const [field, value] of pairs) {
+      const choice = form.querySelector<HTMLButtonElement>(`[data-choice="${field}"][data-value="${value}"]`);
+      if (choice) selectChoice(choice);
+    }
+    const setField = (name: string, value: string) => {
+      const el = form.querySelector<HTMLSelectElement | HTMLInputElement>(`[name="${name}"]`);
+      if (el) el.value = value;
+    };
+    setField("resources", preset.config.resources);
+    setField("temperament", preset.config.temperament);
+    setField("technology", preset.config.technology);
+    setField("style", preset.config.visualStyle);
+    setField("speed", String(preset.config.speed));
+    setField("seed", String(preset.config.seed));
+  });
+});
 document.querySelector<HTMLButtonElement>("#setup-surprise")?.addEventListener("click", () => {
   const options: Record<string, string[]> = { origin: ["camp", "farmers", "city", "spacecraft"], archetype: ["continental", "archipelago", "shattered", "frontier"], goal: ["prosper", "survive", "explore"] };
   for (const [field, values] of Object.entries(options)) {
@@ -71,7 +100,8 @@ refreshScenarioSummary();
 form?.addEventListener("submit", (event) => {
   event.preventDefault();
   const data = new FormData(form);
-  const seed = Math.floor(Math.random() * 2_147_483_647);
+  const rawSeed = String(data.get("seed") ?? "").trim();
+  const parsedSeed = rawSeed && Number.isSafeInteger(Number(rawSeed)) && Number(rawSeed) > 0 ? Number(rawSeed) >>> 0 : Math.floor(Math.random() * 2_147_483_647);
   const base = configFromSearch(new URLSearchParams({
     resources: String(data.get("resources")), temperament: String(data.get("temperament")),
     goal: String(data.get("goal")), auto: "on", speed: String(data.get("speed")),
@@ -79,16 +109,9 @@ form?.addEventListener("submit", (event) => {
     origin: String(data.get("origin")),
     archetype: String(data.get("archetype")),
     style: String(data.get("style")),
-    seed: String(seed),
+    seed: String(parsedSeed),
   }).toString());
   const config = configFromPrompt(String(data.get("world-prompt")), base);
-  const params = new URLSearchParams({
-    resources: config.resources, temperament: config.temperament, goal: config.goal,
-    auto: config.auto ? "on" : "off", speed: String(config.speed), technology: config.technology,
-    style: config.visualStyle,
-    origin: config.origin,
-    archetype: config.archetype,
-    seed: String(config.seed),
-  });
-  window.location.search = params.toString();
+  window.location.href = shareableUrlFromConfig(config, window.location.href);
+  window.location.reload();
 });

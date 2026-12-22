@@ -875,3 +875,36 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   padding: 4px 2px;
 }
 .dilemma-auto:hover { color: var(--accent); }
+
+/* Curated World Presets in Setup Dialog */
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.preset-chip {
+  appearance: none;
+  text-align: left;
+  padding: 8px 9px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
+}
+.preset-chip:hover { border-color: rgba(124, 224, 194, 0.65); transform: translateY(-1px); }
+.preset-chip.is-selected { border-color: var(--accent); background: rgba(73, 173, 139, 0.24); }
+.preset-chip strong { display: block; font: 700 11px/1.2 "Iowan Old Style", Palatino, serif; }
+.preset-chip span { display: block; margin-top: 3px; font: 9px/1.25 "Segoe UI", sans-serif; color: var(--muted); }
+.fine-tune-grid input[type="number"] {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 8px;
+  padding: 7px;
+  font: 11px "Segoe UI", sans-serif;
+}
+@media (max-width: 760px) {
+  .preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

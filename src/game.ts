@@ -64,6 +64,8 @@ import type { CulturalState, CultureTraits, RegionSimulationInput, SimulationInp
 import type { Capabilities, EvolutionEra } from "./simulation/evolution.ts";
 import { disposeEraMonument, ERA_MONUMENT_TITLES, makeEraMonument, updateEraMonument } from "./era-monuments";
 import { chooseCouncilAutoOption, pickNextDilemma, practiceFromDilemmaOption, type DilemmaOption, type HistoricalDilemma } from "./dilemmas";
+import { downloadPostcardPng } from "./postcard";
+import { shareableUrlFromConfig } from "./presets";
 import { exchangeRegions, type NetworkConnection, type NetworkRegion } from "./simulation/network.ts";
 import { forkCulture, shouldSocietyCollapse, shouldSocietyFragment } from "./simulation/lineage.ts";
 import { generatePersonName } from "./simulation/culture.ts";
@@ -242,6 +244,14 @@ export class Game {
   private readonly seenDilemmas = new Set<string>();
   private activeDilemma: { dilemma: HistoricalDilemma; remaining: number; duration: number } | null = null;
   private nextDilemmaYear = 8;
+  private readonly coastalFoamGeo = new THREE.RingGeometry(HEX_SIZE * 0.88, HEX_SIZE * 1.1, 6);
+  private readonly coastalFoamMat = new THREE.MeshBasicMaterial({
+    color: 0xe6f8fa,
+    transparent: true,
+    opacity: 0.26,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
   private lastSavedSpeed = 4;
   private lastChronicleCheckpointYear = 0;
   private readonly directiveHistory: string[] = [];
@@ -621,6 +631,13 @@ export class Game {
       decor.position.y = 0.5;
       mesh.add(decor);
     }
+    if (sample.coast && !this.spacecraftMode) {
+      const foam = new THREE.Mesh(this.coastalFoamGeo, this.coastalFoamMat);
+      foam.rotation.x = -Math.PI / 2;
+      foam.rotation.z = Math.PI / 6;
+      foam.position.y = (0.045 - baseY) / Math.max(0.1, scaleY);
+      mesh.add(foam);
+    }
     this.registerAnimatedObjects(mesh);
 
     this.tiles.set(hexKey(q, r), {
@@ -870,6 +887,39 @@ export class Game {
     document.querySelector<HTMLButtonElement>("#dilemma-auto")?.addEventListener("click", () => {
       this.autoResolveActiveDilemma();
     });
+    document.querySelector<HTMLButtonElement>("#snapshot-postcard")?.addEventListener("click", () => {
+      this.capturePostcard();
+    });
+    document.querySelector<HTMLButtonElement>("#share-world")?.addEventListener("click", () => {
+      const shareUrl = shareableUrlFromConfig(this.manifest.config, window.location.href);
+      window.history.replaceState(null, "", shareUrl);
+      if (navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(shareUrl).then(
+          () => this.setHint(`Copied shareable world link (Seed #${this.manifest.config.seed}).`),
+          () => this.setHint(`Updated address bar with shareable Seed #${this.manifest.config.seed}.`),
+        );
+      } else {
+        this.setHint(`Updated address bar with shareable Seed #${this.manifest.config.seed}.`);
+      }
+    });
+  }
+
+  private capturePostcard(): void {
+    const snap = this.simulation.snapshot;
+    const monument = ERA_MONUMENT_TITLES[snap.era];
+    // Render one fresh frame synchronously so the WebGL drawing buffer is populated for PNG export.
+    this.composer.render();
+    downloadPostcardPng(this.canvas, {
+      title: `${this.originProfile.title} · ${snap.culture.language.dialect}`,
+      era: snap.era,
+      landmark: monument.name,
+      year: yearFromDays(this.simDays),
+      season: this.season,
+      people: this.citizens().length,
+      neighbors: this.societies.size,
+      seed: this.manifest.config.seed,
+    });
+    this.setHint(`Saved postcard PNG for Year ${yearFromDays(this.simDays)} (Seed #${this.manifest.config.seed}).`);
   }
 
   private downloadWorldSave(): void {
@@ -1057,6 +1107,8 @@ export class Game {
         }
       } else if (key === "r" || key === "R") {
         this.recenterObserver();
+      } else if (key === "p" || key === "P") {
+        this.capturePostcard();
       } else if (key === "1") {
         this.setZoom(70);
       } else if (key === "2") {
@@ -4871,17 +4923,29 @@ export class Game {
     for (const object of this.swaying) {
       object.rotation.z = Math.sin(time * (this.weather === "storm" ? 2.4 : 1.2) + object.id) * gust;
     }
+    const windDrift = this.weather === "storm" ? 0.24 : this.weather === "rain" ? 0.14 : 0.08;
+    const winterBoost = this.visualSeason === "Winter" ? 1.35 : 1;
+    const nightBoost = isNight(hourFromDays(this.visualDays)) ? 1.2 : 1;
     for (const object of this.smokeStacks) {
+      const count = Math.max(1, object.children.length);
       for (const child of object.children) {
         const i = child.userData.smoke as number | undefined;
         if (i === undefined || !(child instanceof THREE.Mesh)) continue;
-        const t = (time * 0.32 + i * 0.33) % 1;
-        child.position.set(Math.sin(time * 0.8 + i) * 0.04, t * 0.38, Math.cos(time * 0.6 + i) * 0.03);
-        child.scale.setScalar(0.55 + t * 0.9);
+        const t = (time * 0.28 + i / count) % 1;
+        child.position.set(
+          t * windDrift + Math.sin(time * 0.9 + i * 1.4) * 0.05,
+          t * 0.56,
+          Math.cos(time * 0.7 + i * 1.1) * 0.04,
+        );
+        child.scale.setScalar(0.5 + t * 1.15);
         const mat = child.material as THREE.MeshStandardMaterial;
-        mat.opacity = (1 - t) * 0.34;
-        child.visible = !isNight(hourFromDays(this.visualDays)) || t < 0.85;
+        mat.opacity = Math.min(0.46, Math.sin(t * Math.PI) * 0.34 * winterBoost * nightBoost);
+        child.visible = true;
       }
+    }
+    if (!this.spacecraftMode) {
+      const surf = 0.2 + Math.sin(time * 1.65) * 0.08;
+      this.coastalFoamMat.opacity = this.weather === "storm" ? surf * 1.45 : surf;
     }
 
     for (let i = this.popIns.length - 1; i >= 0; i -= 1) {

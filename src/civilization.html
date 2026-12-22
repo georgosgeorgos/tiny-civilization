@@ -11,6 +11,8 @@
           <button type="button" id="load-world" class="new-world" title="Load a saved world JSON">Load</button>
           <input type="file" id="load-world-input" accept=".json,application/json" hidden />
           <button type="button" id="export-manifest" class="new-world" title="Export research chronicle & checkpoints">Chronicle</button>
+          <button type="button" id="snapshot-postcard" class="new-world" title="Save a framed PNG postcard of your civilization (P)">Postcard</button>
+          <button type="button" id="share-world" class="new-world" title="Copy a shareable link with this world's seed and preset">Share</button>
           <button type="button" id="toggle-sound" class="new-world" aria-pressed="false" title="Toggle ambient ocean & weather soundscape (M)">Sound</button>
           <button type="button" id="toggle-cinematic" class="new-world" title="Hide interface for cinematic view (H)">Hide HUD</button>
         </div>
@@ -110,7 +112,13 @@
     <dialog id="setup" class="setup" aria-labelledby="setup-title">
       <form id="setup-form" method="dialog">
         <p class="eyebrow">New chronicle</p>
-        <div class="setup-heading"><div><h1 id="setup-title">Choose the first story</h1><p class="setup-copy">Start with a vivid premise; the council will take it from there.</p></div><button type="button" id="setup-surprise" class="surprise">Surprise me</button></div>
+        <div class="setup-heading"><div><h1 id="setup-title">Choose the first story</h1><p class="setup-copy">Start with a curated world preset, a custom seed, or your own premise.</p></div><button type="button" id="setup-surprise" class="surprise">Surprise me</button></div>
+        <section class="setup-section" aria-labelledby="preset-label"><div class="setup-label" id="preset-label">Curated world presets</div><div class="preset-grid">
+          <button type="button" class="preset-chip" data-preset="temperate-archipelago"><strong>Temperate Archipelago</strong><span>Farming isles · #104729</span></button>
+          <button type="button" class="preset-chip" data-preset="volcanic-frontier"><strong>Volcanic Frontier</strong><span>Wild margins · #77419</span></button>
+          <button type="button" class="preset-chip" data-preset="frozen-fjord"><strong>Frozen Fjord</strong><span>Shattered north · #314159</span></button>
+          <button type="button" class="preset-chip" data-preset="lush-atoll"><strong>Lush Atoll</strong><span>Calm lagoons · #88237</span></button>
+        </div></section>
         <input type="hidden" name="origin" value="camp" />
         <input type="hidden" name="archetype" value="continental" />
         <input type="hidden" name="goal" value="prosper" />
@@ -138,6 +146,7 @@
           <label>Technology<select name="technology"><option value="primitive" selected>Primitive — fundamentals</option><option value="developing">Developing — craft base</option><option value="advanced">Advanced — fast start</option></select></label>
           <label>Visual character<select name="style"><option value="natural" selected>Natural — warm coastline</option><option value="austere">Austere — subdued north</option><option value="radiant">Radiant — vivid contrast</option></select></label>
           <label>Opening pace<select name="speed"><option value="1">1×</option><option value="2">2×</option><option value="4" selected>4×</option><option value="8">8×</option><option value="96">Years pace — 96×</option></select></label>
+          <label>World seed <span>optional</span><input type="number" name="seed" min="1" max="2147483647" step="1" placeholder="Random seed" /></label>
         </div></details>
         <div class="setup-actions"><button type="button" id="setup-cancel">Cancel</button><button type="submit" class="primary">Begin simulation</button></div>
       </form>

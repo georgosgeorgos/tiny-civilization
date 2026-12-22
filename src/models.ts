@@ -187,15 +187,15 @@ export function makeSmoke(): THREE.Group {
   const group = new THREE.Group();
   group.userData.smokeStack = true;
   const mat = new THREE.MeshStandardMaterial({
-    color: 0xb8c0c6,
+    color: 0xd6dce2,
     transparent: true,
-    opacity: 0.32,
+    opacity: 0.36,
     depthWrite: false,
     roughness: 1,
     flatShading: true,
   });
-  for (let i = 0; i < 3; i += 1) {
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.045, 5, 4), mat.clone());
+  for (let i = 0; i < 4; i += 1) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.05, 5, 4), mat.clone());
     puff.userData.smoke = i;
     puff.castShadow = false;
     group.add(puff);
