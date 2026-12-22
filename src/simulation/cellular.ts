@@ -21,6 +21,32 @@ export type CellularMetrics = {
 
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 
+const GRID_SIZE = 14;
+const GRID_LENGTH = GRID_SIZE * GRID_SIZE;
+const NEIGHBOR_INDEX = new Int16Array(GRID_LENGTH * 6);
+const NEIGHBOR_COUNT = new Uint8Array(GRID_LENGTH);
+const IS_COAST = new Uint8Array(GRID_LENGTH);
+
+for (let i = 0; i < GRID_LENGTH; i += 1) {
+  const x = i % GRID_SIZE;
+  const y = Math.floor(i / GRID_SIZE);
+  IS_COAST[i] = x === 0 || x === GRID_SIZE - 1 ? 1 : 0;
+  const offsets = y % 2 === 0
+    ? [[-1, 0], [1, 0], [0, -1], [-1, -1], [0, 1], [-1, 1]]
+    : [[-1, 0], [1, 0], [1, -1], [0, -1], [1, 1], [0, 1]];
+  let count = 0;
+  const base = i * 6;
+  for (let k = 0; k < 6; k += 1) {
+    const nx = x + offsets[k]![0]!;
+    const ny = y + offsets[k]![1]!;
+    if (nx >= 0 && nx < GRID_SIZE && ny >= 0 && ny < GRID_SIZE) {
+      NEIGHBOR_INDEX[base + count] = ny * GRID_SIZE + nx;
+      count += 1;
+    }
+  }
+  NEIGHBOR_COUNT[i] = count;
+}
+
 const CELL_FIELDS = ["soil", "forest", "fish", "water", "minerals", "disease", "settlement", "suitability", "landUse"] as const;
 export type CellularCheckpoint = {
   fields: Record<(typeof CELL_FIELDS)[number], number[]>;
@@ -34,7 +60,7 @@ export type CellularCheckpoint = {
  * farming, logging and fishing leave distinct, persistent footprints.
  */
 export class CellularEcology {
-  private readonly size = 14;
+  private readonly size = GRID_SIZE;
   private readonly soil: Float32Array;
   private readonly forest: Float32Array;
   private readonly fish: Float32Array;
@@ -43,6 +69,15 @@ export class CellularEcology {
   private readonly disease: Float32Array;
   private readonly settlement: Float32Array;
   private readonly suitability: Float32Array;
+  /** Reusable double-buffers eliminate per-step typed-array allocations. */
+  private readonly soilNext: Float32Array;
+  private readonly forestNext: Float32Array;
+  private readonly fishNext: Float32Array;
+  private readonly waterNext: Float32Array;
+  private readonly mineralsNext: Float32Array;
+  private readonly diseaseNext: Float32Array;
+  private readonly settlementNext: Float32Array;
+  private readonly useCountsScratch = new Uint16Array(10);
   /** A persistent micro-land-use map. Counts still keep the simulation cheap,
    * but every work occupies one actual cell and competes for an eligible site. */
   private readonly landUse: Uint8Array;
@@ -69,6 +104,13 @@ export class CellularEcology {
     this.settlement = new Float32Array(length);
     this.suitability = new Float32Array(length);
     this.landUse = new Uint8Array(length);
+    this.soilNext = new Float32Array(length);
+    this.forestNext = new Float32Array(length);
+    this.fishNext = new Float32Array(length);
+    this.waterNext = new Float32Array(length);
+    this.mineralsNext = new Float32Array(length);
+    this.diseaseNext = new Float32Array(length);
+    this.settlementNext = new Float32Array(length);
     const random = new SeededRandom(seed ^ 0x6d2b79f5);
     for (let i = 0; i < length; i += 1) {
       this.suitability[i] = 0.35 + random.next() * 0.65;
@@ -88,13 +130,22 @@ export class CellularEcology {
     const iterations = Math.max(1, Math.min(240, Math.ceil(days * 2)));
     const dt = Math.min(0.5, days / iterations);
     const length = this.soil.length;
-    const soilNext = new Float32Array(length);
-    const forestNext = new Float32Array(length);
-    const fishNext = new Float32Array(length);
-    const waterNext = new Float32Array(length);
-    const mineralsNext = new Float32Array(length);
-    const diseaseNext = new Float32Array(length);
-    const settlementNext = new Float32Array(length);
+    const soil = this.soil;
+    const forest = this.forest;
+    const fish = this.fish;
+    const water = this.water;
+    const minerals = this.minerals;
+    const disease = this.disease;
+    const settlement = this.settlement;
+    const suitabilityArr = this.suitability;
+    const landUse = this.landUse;
+    const soilNext = this.soilNext;
+    const forestNext = this.forestNext;
+    const fishNext = this.fishNext;
+    const waterNext = this.waterNext;
+    const mineralsNext = this.mineralsNext;
+    const diseaseNext = this.diseaseNext;
+    const settlementNext = this.settlementNext;
     this.reconcileLandUse(buildings);
     this.rebalanceDays += days;
     if (this.rebalanceDays >= 3) {
@@ -111,7 +162,7 @@ export class CellularEcology {
     const regionalFarmPressure = ((useCounts[LAND_USE.farm] ?? 0) + (useCounts[LAND_USE.orchard] ?? 0)) / length * 0.34 * (1 - stewardship * 0.24);
     const regionalWoodPressure = (useCounts[LAND_USE.lumber] ?? 0) / length * (0.25 + (useCounts[LAND_USE.lumber] ?? 0) * 0.3) * (1 - stewardship * 0.32);
     const regionalFishPressure = (useCounts[LAND_USE.fishery] ?? 0) / length * 0.3 * (1 - stewardship * 0.2);
-    const regionalMinePressure = (useCounts[LAND_USE.mine] ?? 0) / length * 0.24;
+    const regionalMinePressure = (useCounts[LAND_USE.mine] ?? 0) / length * 0.025;
     const disaster = disruption === "drought" ? 0.11 : disruption === "flood" ? 0.07 : disruption === "wildfire" ? 0.16 : disruption === "ash" ? 0.05 : 0;
     const rainfall = climate?.rainfall ?? 0.58;
     const drought = Math.max(disruption === "drought" ? 0.68 : 0, climate?.drought ?? 0);
@@ -142,68 +193,71 @@ export class CellularEcology {
 
     for (let step = 0; step < iterations; step += 1) {
       for (let i = 0; i < length; i += 1) {
-        const neighbours = this.neighbourMean(i);
-        const coast = i % this.size === 0 || i % this.size === this.size - 1 ? 1 : 0;
-        const suitability = this.suitability[i];
-        const localSettlement = this.settlement[i];
-        const use = this.landUse[i] ?? 0;
+        const base = i * 6;
+        const nCount = NEIGHBOR_COUNT[i]!;
+        let nForest = 0;
+        let nFish = 0;
+        let nWater = 0;
+        let nMinerals = 0;
+        for (let k = 0; k < nCount; k += 1) {
+          const nb = NEIGHBOR_INDEX[base + k]!;
+          nForest += forest[nb]!;
+          nFish += fish[nb]!;
+          nWater += water[nb]!;
+          nMinerals += minerals[nb]!;
+        }
+        const invCount = 1 / nCount;
+        nForest *= invCount;
+        nFish *= invCount;
+        nWater *= invCount;
+        nMinerals *= invCount;
+
+        const coast = IS_COAST[i]!;
+        const suitability = suitabilityArr[i]!;
+        const localSettlement = settlement[i]!;
+        const use = landUse[i]!;
         const farmPressure = regionalFarmPressure + ((use === LAND_USE.farm || use === LAND_USE.orchard) ? 0.035 * (1 - stewardship * 0.24) : 0);
         const woodPressure = regionalWoodPressure + (use === LAND_USE.lumber ? 0.06 * (1 - stewardship * 0.32) : 0);
         const fishPressure = regionalFishPressure + (use === LAND_USE.fishery ? (1 - stewardship * 0.2) : 0);
         const minePressure = regionalMinePressure + (use === LAND_USE.mine ? 1 : 0);
         const buildingHere = use === 0 ? 0 : Math.max(0, 0.25 + suitability * 1.6 - localSettlement * 0.04);
-        const soilLogistic = this.soil[i] * (1 - this.soil[i]) * 4;
-        const forestLogistic = this.forest[i] * (1 - this.forest[i]) * 4;
-        const fishLogistic = this.fish[i] * (1 - this.fish[i]) * 4;
-        const waterLogistic = this.water[i] * (1 - this.water[i]) * 4;
-        soilNext[i] = clamp(this.soil[i] + dt * ((0.022 * neighbours.forest + 0.012 * suitability + stewardship * 0.012 + pSoil) * soilLogistic + Math.max(0, 0.8 - this.soil[i]) * 0.045 - farmPressure * (0.32 + suitability) - disaster * (1 - resilience * 0.28) - localSettlement * 0.018));
-        forestNext[i] = clamp(this.forest[i] + dt * ((0.03 * this.soil[i] * (1 - localSettlement) + 0.04 * (neighbours.forest - this.forest[i]) + stewardship * 0.009 + pForest) * forestLogistic + (use === 0 ? 0.006 * (1 - this.forest[i]) : 0) - woodPressure * 0.8 - (disruption === "wildfire" ? 0.24 * (1 - resilience * 0.3) : 0)));
+        const curSoil = soil[i]!;
+        const curForest = forest[i]!;
+        const curFish = fish[i]!;
+        const curWater = water[i]!;
+        const curMinerals = minerals[i]!;
+        const curDisease = disease[i]!;
+        const soilLogistic = curSoil * (1 - curSoil) * 4;
+        const forestLogistic = curForest * (1 - curForest) * 4;
+        const fishLogistic = curFish * (1 - curFish) * 4;
+        const waterLogistic = curWater * (1 - curWater) * 4;
+        soilNext[i] = clamp(curSoil + dt * ((0.022 * nForest + 0.012 * suitability + stewardship * 0.012 + pSoil) * soilLogistic + Math.max(0, 0.8 - curSoil) * 0.045 - farmPressure * (0.32 + suitability) - disaster * (1 - resilience * 0.28) - localSettlement * 0.018));
+        forestNext[i] = clamp(curForest + dt * ((0.03 * curSoil * (1 - localSettlement) + 0.04 * (nForest - curForest) + stewardship * 0.009 + pForest) * forestLogistic + (use === 0 ? 0.006 * (1 - curForest) : 0) - woodPressure * 0.8 - (disruption === "wildfire" ? 0.24 * (1 - resilience * 0.3) : 0)));
         const fishPractice = pFish * (coast ? 1 : 0.5);
-        fishNext[i] = clamp(this.fish[i] + dt * ((0.028 * coast + 0.018 * (neighbours.fish - this.fish[i]) + stewardship * 0.006 + fishPractice) * fishLogistic - fishPressure * (0.4 + coast * 0.7) + (disruption === "storm" ? 0.015 : 0)));
-        waterNext[i] = clamp(this.water[i] + dt * (
-          (0.024 * suitability + 0.065 * (neighbours.water - this.water[i]) + coast * 0.028 + stewardship * 0.006 + pWater) * waterLogistic -
+        fishNext[i] = clamp(curFish + dt * ((0.028 * coast + 0.018 * (nFish - curFish) + stewardship * 0.006 + fishPractice) * fishLogistic - fishPressure * (0.4 + coast * 0.7) + (disruption === "storm" ? 0.015 : 0)));
+        waterNext[i] = clamp(curWater + dt * (
+          (0.024 * suitability + 0.065 * (nWater - curWater) + coast * 0.028 + stewardship * 0.006 + pWater) * waterLogistic -
           farmPressure * (0.16 + suitability * 0.18) + rainfall * 0.025 - drought * 0.18 - localSettlement * 0.011
         ));
-        const mineralRecovery = use !== LAND_USE.mine ? 0.0001 : 0;
-        mineralsNext[i] = clamp(this.minerals[i] + dt * (0.0025 * suitability + mineralRecovery + 0.005 * (neighbours.minerals - this.minerals[i]) - minePressure * (0.45 + suitability * 0.3)));
-        diseaseNext[i] = clamp(this.disease[i] + dt * (
-          localSettlement * (0.035 + (1 - this.water[i]) * 0.05) + flood * 0.035 + diseaseImport * 0.12 + pDisease -
-          this.disease[i] * (0.06 + cooperation * 0.025 + resilience * 0.018)
+        // Geological seams neither regrow to 100% overnight nor vanish instantly:
+        // unmined cells slowly drift toward a natural baseline while active mines draw them down over centuries.
+        const mineralDrift = use !== LAND_USE.mine ? (0.72 - curMinerals) * 0.00025 : 0;
+        mineralsNext[i] = clamp(curMinerals + dt * (mineralDrift + 0.004 * (nMinerals - curMinerals) - minePressure * (0.025 + suitability * 0.02)));
+        diseaseNext[i] = clamp(curDisease + dt * (
+          localSettlement * (0.035 + (1 - curWater) * 0.05) + flood * 0.035 + diseaseImport * 0.12 + pDisease -
+          curDisease * (0.06 + cooperation * 0.025 + resilience * 0.018)
         ));
         settlementNext[i] = clamp(localSettlement + dt * (buildingHere * (1.12 + cooperation * 0.45) - (1 - suitability) * 0.015 - disaster * 0.09));
       }
-      this.soil.set(soilNext);
-      this.forest.set(forestNext);
-      this.fish.set(fishNext);
-      this.water.set(waterNext);
-      this.minerals.set(mineralsNext);
-      this.disease.set(diseaseNext);
-      this.settlement.set(settlementNext);
+      soil.set(soilNext);
+      forest.set(forestNext);
+      fish.set(fishNext);
+      water.set(waterNext);
+      minerals.set(mineralsNext);
+      disease.set(diseaseNext);
+      settlement.set(settlementNext);
     }
     return this.metrics();
-  }
-
-  private neighbourMean(index: number): { forest: number; fish: number; water: number; minerals: number } {
-    const x = index % this.size;
-    const y = Math.floor(index / this.size);
-    const offsets = y % 2 === 0 ? [[-1, 0], [1, 0], [0, -1], [-1, -1], [0, 1], [-1, 1]] : [[-1, 0], [1, 0], [1, -1], [0, -1], [1, 1], [0, 1]];
-    let forest = 0;
-    let fish = 0;
-    let water = 0;
-    let minerals = 0;
-    let count = 0;
-    for (const [dx, dy] of offsets) {
-      const nx = x + dx;
-      const ny = y + dy;
-      if (nx < 0 || nx >= this.size || ny < 0 || ny >= this.size) continue;
-      const neighbour = ny * this.size + nx;
-      forest += this.forest[neighbour] ?? 0;
-      fish += this.fish[neighbour] ?? 0;
-      water += this.water[neighbour] ?? 0;
-      minerals += this.minerals[neighbour] ?? 0;
-      count += 1;
-    }
-    return { forest: forest / Math.max(1, count), fish: fish / Math.max(1, count), water: water / Math.max(1, count), minerals: minerals / Math.max(1, count) };
   }
 
   /** Add works to their best remaining cells and remove only surplus works.
@@ -265,8 +319,9 @@ export class CellularEcology {
   }
 
   private landUseCounts(): Uint16Array {
-    const counts = new Uint16Array(10);
-    for (const use of this.landUse) counts[use] += 1;
+    const counts = this.useCountsScratch;
+    counts.fill(0);
+    for (let i = 0; i < this.landUse.length; i += 1) counts[this.landUse[i]!] += 1;
     return counts;
   }
 

@@ -101,11 +101,16 @@ export type WaterSystem = {
 
 export function createWater(): WaterSystem {
   const geometry = new THREE.CircleGeometry(780, 80);
+  // Subtle procedural ripple texture gives sunlight specular shimmer without shader overhead.
+  const ripple = hashNoiseTexture(128, [120, 128, 138], [142, 152, 162]);
+  ripple.repeat.set(95, 95);
   const material = new THREE.MeshStandardMaterial({
-    color: 0x14838a,
-    roughness: 0.22,
-    metalness: 0.12,
-    envMapIntensity: 0.85,
+    color: 0x137d87,
+    roughness: 0.2,
+    metalness: 0.16,
+    envMapIntensity: 0.95,
+    bumpMap: ripple,
+    bumpScale: 0.08,
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.rotation.x = -Math.PI / 2;
@@ -113,7 +118,10 @@ export function createWater(): WaterSystem {
   mesh.receiveShadow = true;
   return {
     mesh,
-    update() {},
+    update(time: number) {
+      ripple.offset.x = (time * 0.012) % 1;
+      ripple.offset.y = (time * 0.0085 + Math.sin(time * 0.25) * 0.004) % 1;
+    },
   };
 }
 

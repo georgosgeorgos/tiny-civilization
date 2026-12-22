@@ -68,4 +68,12 @@ export class EventChronicle {
   getCheckpoints(): ExperimentCheckpoint[] {
     return structuredClone(this.checkpoints);
   }
+
+  load(events: readonly ChronicleEvent[], checkpoints: readonly ExperimentCheckpoint[]): void {
+    this.events.length = 0;
+    for (const event of events.slice(-2_400)) this.events.push(structuredClone(event));
+    this.nextEventId = (this.events.at(-1)?.id ?? 0) + 1;
+    this.checkpoints.length = 0;
+    for (const cp of checkpoints.slice(-480)) this.checkpoints.push(structuredClone(cp));
+  }
 }

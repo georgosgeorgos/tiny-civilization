@@ -4,6 +4,7 @@ export type RegionalAdvanceRequest = RegionSimulationInput & { storeChange: Stor
 
 export type SimulationRequest =
   | { type: "init"; seed: number; stores: Stores; knowledge: number }
+  | { type: "load-checkpoint"; snapshot: SimulationSnapshot }
   | { type: "advance"; storeChange: Stores; inputs: SimulationInputs }
   | { type: "advance-years"; storeChange: Stores; inputs: SimulationInputs; years: number }
   | { type: "add-practice"; practice: GenerativePractice }

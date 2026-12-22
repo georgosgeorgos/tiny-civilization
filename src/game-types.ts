@@ -132,16 +132,4 @@ export type CatastropheState = {
   resolved: boolean;
 } | null;
 
-export type Demographics = { children: number; adults: number; elders: number };
-
-export function computeDemographics(people: readonly { age: number }[]): Demographics {
-  let children = 0;
-  let adults = 0;
-  let elders = 0;
-  for (const person of people) {
-    if (person.age < 16) children += 1;
-    else if (person.age >= 65) elders += 1;
-    else adults += 1;
-  }
-  return { children, adults, elders };
-}
+export { computeDemographics, type Demographics } from "./population.ts";

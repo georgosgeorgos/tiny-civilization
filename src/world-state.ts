@@ -137,6 +137,47 @@ export class WorldState {
     return [...this.chunks.values()];
   }
 
+  exportState(): {
+    tiles: Array<[string, StoredTile]>;
+    biomeOverrides: Array<[string, Biome]>;
+    landmarkOverrides: Array<[string, Landmark]>;
+    regionInnovations: Array<[string, string[]]>;
+  } {
+    const tiles: Array<[string, StoredTile]> = [];
+    for (const chunk of this.chunks.values()) {
+      for (const [key, stored] of chunk.tiles) {
+        tiles.push([key, structuredClone(stored)]);
+      }
+    }
+    return {
+      tiles,
+      biomeOverrides: [...this.biomeOverrides.entries()],
+      landmarkOverrides: [...this.landmarkOverrides.entries()],
+      regionInnovations: [...this.regionInnovations.entries()].map(([k, v]) => [k, [...v]]),
+    };
+  }
+
+  importState(data: {
+    tiles: Array<[string, StoredTile]>;
+    biomeOverrides: Array<[string, Biome]>;
+    landmarkOverrides: Array<[string, Landmark]>;
+    regionInnovations: Array<[string, string[]]>;
+  }): void {
+    this.chunks.clear();
+    this.biomeOverrides.clear();
+    this.landmarkOverrides.clear();
+    this.regionInnovations.clear();
+    for (const [key, biome] of data.biomeOverrides) this.biomeOverrides.set(key, biome);
+    for (const [key, landmark] of data.landmarkOverrides) this.landmarkOverrides.set(key, landmark);
+    for (const [island, list] of data.regionInnovations) this.regionInnovations.set(island, [...list]);
+    for (const [key, stored] of data.tiles) {
+      const [qs, rs] = key.split(",");
+      const q = Number(qs);
+      const r = Number(rs);
+      if (Number.isFinite(q) && Number.isFinite(r)) this.save(q, r, stored);
+    }
+  }
+
   private chunkFor(q: number, r: number): WorldChunk {
     const coords = chunkCoordinates(q, r);
     const key = chunkKey(coords.q, coords.r);

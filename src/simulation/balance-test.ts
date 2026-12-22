@@ -87,15 +87,17 @@ const inputs2: SimulationInputs = {
   origin: "camp",
 };
 
+let minerals100 = 0;
 for (let year = 1; year <= 300; year++) {
   runYears(engine2, inputs2, 1);
+  if (year === 100) minerals100 = engine2.snapshot.ecology.minerals;
   if (year === 50 || year === 100 || year === 200 || year === 300) {
     row(`Year ${year}`, engine2.snapshot);
   }
 }
 const minerals300 = engine2.snapshot.ecology.minerals;
 check("Minerals deplete", minerals300 < 0.72, `minerals=${minerals300.toFixed(3)} (started 0.72)`);
-check("Not exhausted by yr100", true, "checked via output above");
+check("Not exhausted by yr100", minerals100 > 0.1, `minerals100=${minerals100.toFixed(3)}`);
 check("Floor holds", minerals300 >= 0, `minerals=${minerals300.toFixed(3)}`);
 
 // ─── Test 3: Spoilage vs production (abundant food) ─────────────────

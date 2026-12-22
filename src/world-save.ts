@@ -1,0 +1,89 @@
+import type { SimulationConfig } from "./config.ts";
+import type { Directive } from "./directive.ts";
+import type { PersonRole } from "./models";
+import type { BehavioralStrategy } from "./simulation/households.ts";
+import type { ChronicleEvent, ExperimentCheckpoint } from "./simulation/manifest.ts";
+import type { SimulationSnapshot } from "./simulation/types.ts";
+import type { Biome, Landmark } from "./world";
+import type { StoredTile } from "./world-state";
+import type { Society } from "./game-types";
+
+export const WORLD_SAVE_SCHEMA = "tiny-civilization.save/v1" as const;
+export const QUICK_SAVE_STORAGE_KEY = "tiny-civilization.quicksave.v1";
+
+export type SavedPerson = {
+  id: string;
+  name: string;
+  q: number;
+  r: number;
+  homeQ: number;
+  homeR: number;
+  workQ: number;
+  workR: number;
+  role: PersonRole;
+  tribe: boolean;
+  islandId: string;
+  seed: number;
+  age: number;
+  strategy: BehavioralStrategy;
+  knowledgeCarrier: string[];
+};
+
+export type WorldSaveFile = {
+  schema: typeof WORLD_SAVE_SCHEMA;
+  savedAt: string;
+  config: SimulationConfig;
+  simDays: number;
+  weatherDays: number;
+  stores: { food: number; wood: number; gold: number };
+  mood: number;
+  technology: number;
+  hullIntegrity: number;
+  directive: Directive;
+  directiveQueue: Directive[];
+  directiveHistory: string[];
+  engineCheckpoint: SimulationSnapshot;
+  worldState: {
+    tiles: Array<[string, StoredTile]>;
+    biomeOverrides: Array<[string, Biome]>;
+    landmarkOverrides: Array<[string, Landmark]>;
+    regionInnovations: Array<[string, string[]]>;
+  };
+  people: SavedPerson[];
+  societies: Society[];
+  chronicle: {
+    events: ChronicleEvent[];
+    checkpoints: ExperimentCheckpoint[];
+  };
+  camera: {
+    target: [number, number, number];
+    position: [number, number, number];
+  };
+};
+
+export function serializeWorldSave(save: WorldSaveFile): string {
+  return JSON.stringify(save);
+}
+
+export function parseWorldSave(raw: string): WorldSaveFile {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("Save file is not valid JSON.");
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("Save file has an invalid structure.");
+  }
+  const record = parsed as Record<string, unknown>;
+  if (record.schema !== WORLD_SAVE_SCHEMA) {
+    throw new Error("Unsupported save file version.");
+  }
+  if (!record.engineCheckpoint || typeof record.engineCheckpoint !== "object" || !(record.engineCheckpoint as SimulationSnapshot).continuation) {
+    throw new Error("Save file is missing a portable simulation checkpoint.");
+  }
+  if (!record.worldState || !Array.isArray(record.people) || !Array.isArray(record.societies)) {
+    throw new Error("Save file is missing world, population, or society records.");
+  }
+  return record as unknown as WorldSaveFile;
+}

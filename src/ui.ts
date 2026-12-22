@@ -34,7 +34,6 @@ export class Hud {
   private readonly hint = document.querySelector<HTMLElement>("#hint");
   private readonly turn = document.querySelector<HTMLElement>("#stat-turn");
   private readonly goal = document.querySelector<HTMLElement>("#stat-goal");
-  private readonly clock = document.querySelector<HTMLElement>("#stat-clock");
   private readonly gold = document.querySelector<HTMLElement>("#stat-gold");
   private readonly food = document.querySelector<HTMLElement>("#stat-food");
   private readonly wood = document.querySelector<HTMLElement>("#stat-wood");
@@ -69,9 +68,11 @@ export class Hud {
   }
 
   refresh(state: CivHudState): void {
-    if (this.turn) this.turn.textContent = `Year ${state.year} · ${state.season} · ${state.era}`;
+    if (this.turn) {
+      this.turn.textContent = `Year ${state.year} · ${state.season} · ${state.era}`;
+      this.turn.title = `${state.clock} · ${state.sky} · Day ${state.day}`;
+    }
     if (this.goal) this.goal.textContent = state.goal;
-    if (this.clock) this.clock.textContent = `${state.clock} · ${state.sky} · Day ${state.day}`;
     const spacecraft = state.scenario === "spacecraft";
     const bd = state.flowBreakdown;
     this.setResource(this.gold, spacecraft ? "Research" : "Gold", state.gold, Math.min(100, state.gold / 1.4), bd?.gold);

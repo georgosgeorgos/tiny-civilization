@@ -1,0 +1,427 @@
+import type { ChronicleEvent, ChronicleEventKind, ExperimentCheckpoint } from "./simulation/manifest.ts";
+import type { SimulationSnapshot } from "./simulation/types.ts";
+import type { Demographics } from "./population.ts";
+import type { Society } from "./game-types";
+
+export type NeighborSummary = {
+  id: string;
+  name: string;
+  era: string;
+  people: number;
+  relation: number;
+  hasTradeRoute: boolean;
+  diplomacyStatus: string;
+};
+
+export type ObserverPanelData = {
+  year: number;
+  season: string;
+  origin: string;
+  snapshot: Readonly<SimulationSnapshot>;
+  demographics: Demographics;
+  housing: number;
+  neighbors: NeighborSummary[];
+  checkpoints: readonly ExperimentCheckpoint[];
+  events: readonly ChronicleEvent[];
+  spacecraftMode: boolean;
+};
+
+export type TileInspection = {
+  title: string;
+  subtitle: string;
+  coords: string;
+  building: string | null;
+  staffing: string | null;
+  territory: string;
+  history: string[];
+  resident: string | null;
+};
+
+type PanelTab = "trends" | "society" | "chronicle";
+type ChronicleFilter = "all" | "milestone" | "trade" | "culture" | "construction" | "weather" | "collapse";
+
+type SparkSeries = {
+  label: string;
+  color: string;
+  values: number[];
+  dashed?: boolean;
+};
+
+function esc(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function renderSparklineSvg(series: SparkSeries[], years: number[], fixedMax?: number): string {
+  const width = 320;
+  const height = 84;
+  const padX = 6;
+  const padY = 8;
+  const innerW = width - padX * 2;
+  const innerH = height - padY * 2;
+
+  const allValues = series.flatMap((s) => s.values);
+  const maxVal = fixedMax ?? Math.max(1, ...allValues);
+  const minVal = fixedMax !== undefined ? 0 : Math.min(0, ...allValues);
+  const span = Math.max(0.0001, maxVal - minVal);
+  const count = Math.max(1, years.length);
+
+  const gridLines = [0.25, 0.5, 0.75]
+    .map((frac) => {
+      const y = (padY + innerH * frac).toFixed(1);
+      return `<line x1="${padX}" y1="${y}" x2="${width - padX}" y2="${y}" stroke="rgba(255,255,255,0.07)" stroke-width="1" />`;
+    })
+    .join("");
+
+  const paths = series
+    .map((s) => {
+      if (s.values.length === 0) return "";
+      const pts = s.values.map((v, idx) => {
+        const x = count === 1 ? padX + innerW / 2 : padX + (idx / (count - 1)) * innerW;
+        const norm = Math.max(0, Math.min(1, (v - minVal) / span));
+        const y = padY + innerH * (1 - norm);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      });
+      if (pts.length === 1) {
+        const [cx, cy] = pts[0]!.split(",");
+        return `<circle cx="${cx}" cy="${cy}" r="3" fill="${s.color}" />`;
+      }
+      const dash = s.dashed ? ' stroke-dasharray="4 3"' : "";
+      const area = !s.dashed && series.length <= 2
+        ? `<polygon points="${padX},${padY + innerH} ${pts.join(" ")} ${(padX + innerW).toFixed(1)},${padY + innerH}" fill="${s.color}" opacity="0.10" />`
+        : "";
+      return `${area}<polyline fill="none" stroke="${s.color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"${dash} points="${pts.join(" ")}" />`;
+    })
+    .join("");
+
+  const startYear = years[0] ?? 1;
+  const endYear = years[years.length - 1] ?? startYear;
+  const legend = series
+    .map((s) => {
+      const latest = s.values[s.values.length - 1] ?? 0;
+      const formatted = fixedMax === 100 ? `${Math.round(latest)}%` : latest >= 1000 ? `${(latest / 1000).toFixed(1)}k` : `${Math.round(latest)}`;
+      return `<span class="trend-key"><i style="background:${s.color}"></i>${esc(s.label)} <b>${formatted}</b></span>`;
+    })
+    .join("");
+
+  return `
+    <div class="trend-legend">${legend}</div>
+    <svg class="trend-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="Historical trend chart">
+      ${gridLines}
+      ${paths}
+    </svg>
+    <div class="trend-axis"><span>Y${startYear}</span><span>${count} pts</span><span>Y${endYear}</span></div>
+  `;
+}
+
+function relationLabel(relation: number): { text: string; cls: string } {
+  if (relation >= 18) return { text: "Allied", cls: "rel-ally" };
+  if (relation >= 6) return { text: "Friendly", cls: "rel-friend" };
+  if (relation > -8) return { text: "Neutral", cls: "rel-neutral" };
+  if (relation > -18) return { text: "Tense", cls: "rel-tense" };
+  return { text: "Hostile", cls: "rel-hostile" };
+}
+
+export class ObserverPanel {
+  private readonly drawer = document.querySelector<HTMLElement>("#trends-drawer");
+  private readonly body = document.querySelector<HTMLElement>("#trends-body");
+  private readonly toggleBtn = document.querySelector<HTMLButtonElement>("#toggle-trends");
+  private readonly inspector = document.querySelector<HTMLElement>("#tile-inspector");
+  private readonly inspectorBody = document.querySelector<HTMLElement>("#tile-inspector-body");
+  private tab: PanelTab = "trends";
+  private filter: ChronicleFilter = "all";
+  private open = false;
+  private lastData: ObserverPanelData | null = null;
+  private onFocusSociety?: (societyId: string) => void;
+
+  constructor(callbacks?: { onFocusSociety?: (societyId: string) => void }) {
+    this.onFocusSociety = callbacks?.onFocusSociety;
+    this.toggleBtn?.addEventListener("click", () => this.toggle());
+    document.querySelector<HTMLButtonElement>("#close-trends")?.addEventListener("click", () => this.setOpen(false));
+    document.querySelector<HTMLButtonElement>("#close-inspector")?.addEventListener("click", () => this.hideInspection());
+    this.drawer?.querySelectorAll<HTMLButtonElement>("[data-panel-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = btn.dataset.panelTab as PanelTab | undefined;
+        if (!next) return;
+        this.tab = next;
+        this.drawer?.querySelectorAll<HTMLButtonElement>("[data-panel-tab]").forEach((other) => {
+          const active = other === btn;
+          other.classList.toggle("active", active);
+          other.setAttribute("aria-selected", String(active));
+        });
+        this.render();
+      });
+    });
+    this.body?.addEventListener("click", (event) => {
+      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-focus-society], [data-chronicle-filter]");
+      if (!target) return;
+      if (target.dataset.focusSociety) {
+        this.onFocusSociety?.(target.dataset.focusSociety);
+      } else if (target.dataset.chronicleFilter) {
+        this.filter = target.dataset.chronicleFilter as ChronicleFilter;
+        this.render();
+      }
+    });
+  }
+
+  isOpen(): boolean {
+    return this.open;
+  }
+
+  toggle(): void {
+    this.setOpen(!this.open);
+  }
+
+  setOpen(open: boolean): void {
+    this.open = open;
+    this.drawer?.classList.toggle("is-open", open);
+    this.drawer?.setAttribute("aria-hidden", String(!open));
+    this.toggleBtn?.classList.toggle("active", open);
+    this.toggleBtn?.setAttribute("aria-expanded", String(open));
+    if (open) this.render();
+  }
+
+  update(data: ObserverPanelData): void {
+    this.lastData = data;
+    if (this.open) this.render();
+  }
+
+  showInspection(info: TileInspection): void {
+    if (!this.inspector || !this.inspectorBody) return;
+    const rows: string[] = [
+      `<div class="insp-head"><strong>${esc(info.title)}</strong><span>${esc(info.coords)}</span></div>`,
+      `<div class="insp-sub">${esc(info.subtitle)}</div>`,
+    ];
+    if (info.building) {
+      rows.push(`<div class="insp-row"><span>Structure</span><b>${esc(info.building)}${info.staffing ? ` · ${esc(info.staffing)}` : ""}</b></div>`);
+    }
+    rows.push(`<div class="insp-row"><span>Claim</span><b>${esc(info.territory)}</b></div>`);
+    if (info.resident) {
+      rows.push(`<div class="insp-row"><span>Resident</span><b>${esc(info.resident)}</b></div>`);
+    }
+    if (info.history.length > 0) {
+      rows.push(`<div class="insp-tags">${info.history.map((h) => `<span>${esc(h)}</span>`).join("")}</div>`);
+    }
+    this.inspectorBody.innerHTML = rows.join("");
+    this.inspector.classList.add("is-open");
+  }
+
+  hideInspection(): void {
+    this.inspector?.classList.remove("is-open");
+  }
+
+  private render(): void {
+    if (!this.body || !this.lastData) return;
+    if (this.tab === "trends") this.renderTrends(this.lastData);
+    else if (this.tab === "society") this.renderSociety(this.lastData);
+    else this.renderChronicle(this.lastData);
+  }
+
+  private renderTrends(data: ObserverPanelData): void {
+    if (!this.body) return;
+    const cps = data.checkpoints;
+    const years = cps.length > 0 ? cps.map((c) => c.year) : [data.year];
+    const snaps = cps.length > 0 ? cps.map((c) => c.snapshot) : [data.snapshot];
+
+    const popSeries: SparkSeries[] = [
+      { label: "People", color: "#7ce0c2", values: snaps.map((s) => s.demographics.children + s.demographics.adults + s.demographics.elders) },
+      { label: "Capacity", color: "#8aa4b8", values: snaps.map((s) => s.populationCapacity), dashed: true },
+    ];
+    const storeSeries: SparkSeries[] = [
+      { label: data.spacecraftMode ? "Nutrients" : "Food", color: "#7ce0c2", values: snaps.map((s) => s.stores.food) },
+      { label: data.spacecraftMode ? "Materials" : "Wood", color: "#d4a574", values: snaps.map((s) => s.stores.wood) },
+      { label: data.spacecraftMode ? "Research" : "Gold", color: "#f0d080", values: snaps.map((s) => s.stores.gold) },
+    ];
+    const ecoSeries: SparkSeries[] = [
+      { label: "Soil", color: "#b7e08a", values: snaps.map((s) => s.ecology.soil * 100) },
+      { label: "Forest", color: "#54c288", values: snaps.map((s) => s.ecology.forest * 100) },
+      { label: "Water", color: "#6ec4f0", values: snaps.map((s) => s.ecology.water * 100) },
+      { label: "Minerals", color: "#b8c4d4", values: snaps.map((s) => s.ecology.minerals * 100) },
+      { label: "Disease", color: "#ff8c7a", values: snaps.map((s) => s.ecology.disease * 100), dashed: true },
+    ];
+    const mindSeries: SparkSeries[] = [
+      { label: "Health", color: "#a8e6a3", values: snaps.map((s) => s.health * 100) },
+      { label: "Stability", color: "#7ce0c2", values: snaps.map((s) => s.stability * 100) },
+      { label: "Diversity", color: "#c4b4e8", values: snaps.map((s) => s.bioculturalDiversity * 100), dashed: true },
+    ];
+
+    const totalPop = Math.max(1, data.demographics.children + data.demographics.adults + data.demographics.elders);
+    const pctC = (data.demographics.children / totalPop) * 100;
+    const pctA = (data.demographics.adults / totalPop) * 100;
+    const pctE = (data.demographics.elders / totalPop) * 100;
+
+    this.body.innerHTML = `
+      <div class="panel-card">
+        <div class="panel-card-title">Generations · ${data.demographics.children + data.demographics.adults + data.demographics.elders} / ${data.housing} housing</div>
+        <div class="demo-bar" title="Children ${data.demographics.children}, Working Adults ${data.demographics.adults}, Elders ${data.demographics.elders}">
+          <span class="demo-c" style="width:${pctC.toFixed(1)}%"></span>
+          <span class="demo-a" style="width:${pctA.toFixed(1)}%"></span>
+          <span class="demo-e" style="width:${pctE.toFixed(1)}%"></span>
+        </div>
+        <div class="demo-labels">
+          <span>Children <b>${data.demographics.children}</b></span>
+          <span>Adults <b>${data.demographics.adults}</b></span>
+          <span>Elders <b>${data.demographics.elders}</b></span>
+        </div>
+      </div>
+      <div class="panel-card">
+        <div class="panel-card-title">Population & Carrying Capacity</div>
+        ${renderSparklineSvg(popSeries, years)}
+      </div>
+      <div class="panel-card">
+        <div class="panel-card-title">Economy & Stockpiles</div>
+        ${renderSparklineSvg(storeSeries, years)}
+      </div>
+      <div class="panel-card">
+        <div class="panel-card-title">Living Land & Disease (%)</div>
+        ${renderSparklineSvg(ecoSeries, years, 100)}
+      </div>
+      <div class="panel-card">
+        <div class="panel-card-title">Health, Stability & Biocultural Diversity (%)</div>
+        ${renderSparklineSvg(mindSeries, years, 100)}
+      </div>
+    `;
+  }
+
+  private renderSociety(data: ObserverPanelData): void {
+    if (!this.body) return;
+    const snap = data.snapshot;
+    const traits = snap.culture.traits;
+    const traitRows = ([
+      ["Cooperation", traits.cooperation, "#7ce0c2"],
+      ["Curiosity", traits.curiosity, "#7ec4f8"],
+      ["Mobility", traits.mobility, "#f0d080"],
+      ["Stewardship", traits.stewardship, "#a8e6a3"],
+      ["Resilience", traits.resilience, "#c4b4e8"],
+    ] as const)
+      .map(([name, val, color]) => `
+        <div class="trait-row">
+          <span>${name}</span>
+          <div class="trait-track"><i style="width:${Math.round(val * 100)}%;background:${color}"></i></div>
+          <b>${Math.round(val * 100)}</b>
+        </div>
+      `)
+      .join("");
+
+    const institutions = snap.institutions.forms.length > 0
+      ? snap.institutions.forms.map((f) => `<span class="pill pill-inst">${esc(f)}</span>`).join("")
+      : `<span class="muted-note">Informal customs</span>`;
+
+    const innovations = snap.innovations.techniques.length > 0
+      ? snap.innovations.techniques.map((t) => `<span class="pill pill-tech">${esc(t.replaceAll("-", " "))}</span>`).join("")
+      : `<span class="muted-note">No formal techniques yet</span>`;
+
+    const practices = snap.culture.practices.length > 0
+      ? snap.culture.practices
+          .slice(-6)
+          .reverse()
+          .map((p) => `<li><strong>${esc(p.name)}</strong><span>Y${Math.floor(p.discoveredDay / 12) + 1}</span></li>`)
+          .join("")
+      : `<li class="muted-note">Practices emerge from lived land and crisis.</li>`;
+
+    const neighborRows = data.neighbors.length > 0
+      ? data.neighbors
+          .map((n) => {
+            const rel = relationLabel(n.relation);
+            return `
+              <button type="button" class="neighbor-row" data-focus-society="${esc(n.id)}">
+                <div><strong>${esc(n.name)}</strong><span>${esc(n.era)} · ${n.people} people${n.hasTradeRoute ? " · Trade route" : ""}</span></div>
+                <em class="rel-badge ${rel.cls}">${rel.text}</em>
+              </button>
+            `;
+          })
+          .join("")
+      : `<div class="muted-note">No neighboring societies discovered yet.</div>`;
+
+    const flags: string[] = [];
+    if (snap.originCrisis) flags.push(`Origin chapter: ${snap.originCrisis.outcome} (Y${snap.originCrisis.year})`);
+    if (snap.pandemic && !snap.pandemic.resolved) flags.push(`Active pandemic (virulence ${Math.round(snap.pandemic.virulence * 100)}%)`);
+    if (snap.alienContact) flags.push(`Signal contact: ${snap.alienContact.phase}${snap.alienContact.outcome ? ` · ${snap.alienContact.outcome}` : ""}`);
+
+    this.body.innerHTML = `
+      <div class="panel-card">
+        <div class="panel-card-title">Civilization Profile</div>
+        <div class="profile-grid">
+          <div><span>Era</span><b>${esc(snap.era)}</b></div>
+          <div><span>Climate</span><b>${esc(snap.climate.regime)}</b></div>
+          <div><span>Knowledge</span><b>${Math.round(snap.knowledge)}</b></div>
+          <div><span>Dialect</span><b>${esc(snap.culture.language.dialect)}</b></div>
+        </div>
+        ${flags.length > 0 ? `<div class="profile-flags">${flags.map((f) => `<div>${esc(f)}</div>`).join("")}</div>` : ""}
+      </div>
+      <div class="panel-card">
+        <div class="panel-card-title">Cultural Character</div>
+        ${traitRows}
+      </div>
+      <div class="panel-card">
+        <div class="panel-card-title">Institutions (Legitimacy ${Math.round(snap.institutions.legitimacy * 100)}%)</div>
+        <div class="pill-wrap">${institutions}</div>
+        <div class="panel-card-title" style="margin-top:10px">Innovations</div>
+        <div class="pill-wrap">${innovations}</div>
+      </div>
+      <div class="panel-card">
+        <div class="panel-card-title">Living Practices (${snap.culture.practices.length})</div>
+        <ul class="practice-list">${practices}</ul>
+      </div>
+      <div class="panel-card">
+        <div class="panel-card-title">Neighboring Societies (${data.neighbors.length}) · click to visit</div>
+        <div class="neighbor-list">${neighborRows}</div>
+      </div>
+    `;
+  }
+
+  private renderChronicle(data: ObserverPanelData): void {
+    if (!this.body) return;
+    const filters: { id: ChronicleFilter; label: string }[] = [
+      { id: "all", label: "All" },
+      { id: "milestone", label: "Milestones" },
+      { id: "trade", label: "Trade" },
+      { id: "culture", label: "Culture" },
+      { id: "construction", label: "Build" },
+      { id: "weather", label: "Weather" },
+      { id: "collapse", label: "Crises" },
+    ];
+    const matches = (kind: ChronicleEventKind): boolean => {
+      if (this.filter === "all") return true;
+      if (this.filter === "milestone") return kind === "milestone" || kind === "founding" || kind === "discovery";
+      if (this.filter === "collapse") return kind === "collapse" || kind === "renewal";
+      return kind === this.filter;
+    };
+    const filtered = data.events.filter((e) => matches(e.kind)).slice(-120).reverse();
+
+    const chips = filters
+      .map((f) => `<button type="button" class="filter-chip ${this.filter === f.id ? "active" : ""}" data-chronicle-filter="${f.id}">${f.label}</button>`)
+      .join("");
+    const items = filtered.length > 0
+      ? filtered.map((e) => `<li class="feed-${e.kind}"><span class="feed-time">Y${e.year}</span> ${esc(e.message)}</li>`).join("")
+      : `<li class="muted-note">No recorded events in this category yet.</li>`;
+
+    this.body.innerHTML = `
+      <div class="filter-bar">${chips}</div>
+      <ol class="chronicle-list">${items}</ol>
+    `;
+  }
+}
+
+export function buildNeighborSummaries(
+  societies: Iterable<Society>,
+  peopleCount: (islandId: string) => number,
+  hasTradeRoute: (islandId: string) => boolean,
+): NeighborSummary[] {
+  const list: NeighborSummary[] = [];
+  for (const s of societies) {
+    list.push({
+      id: s.islandId,
+      name: s.name,
+      era: s.era,
+      people: peopleCount(s.islandId),
+      relation: s.relation,
+      hasTradeRoute: hasTradeRoute(s.islandId),
+      diplomacyStatus: s.diplomacy.treaty,
+    });
+  }
+  return list.sort((a, b) => b.relation - a.relation);
+}

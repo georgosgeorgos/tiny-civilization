@@ -54,7 +54,7 @@ test('growth preferences stop commissioning houses when spare capacity already e
 });
 
 test('demographic counts match actual generations exactly', async () => {
-  const { computeDemographics } = await import('../game-types.ts');
+  const { computeDemographics } = await import('../population.ts');
   assert.deepEqual(computeDemographics([0, 15, 16, 64, 65, 92].map(age => ({ age }))), { children: 2, adults: 2, elders: 2 });
   assert.deepEqual(computeDemographics([]), { children: 0, adults: 0, elders: 0 });
 });

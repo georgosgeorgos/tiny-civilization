@@ -16,6 +16,8 @@ self.onmessage = (event: MessageEvent<SimulationRequest>) => {
   const message = event.data;
   if (message.type === "init") {
     engine = new SimulationEngine(message.seed, message.stores, message.knowledge);
+  } else if (message.type === "load-checkpoint" && engine) {
+    engine.loadCheckpoint(message.snapshot);
   } else if (message.type === "advance" && engine) {
     engine.setStores(addStores(engine.snapshot.stores, message.storeChange));
     engine.advance(message.inputs);

@@ -82,6 +82,19 @@ export class SimulationClient {
     }
   }
 
+  loadCheckpoint(snapshot: SimulationSnapshot): Readonly<SimulationSnapshot> {
+    this.fallback.loadCheckpoint(snapshot);
+    this.current = this.fallback.checkpoint;
+    this.pending = null;
+    this.stores = { ...this.current.stores };
+    this.unpostedStoreChange = zeroStores();
+    this.bufferedDays = 0;
+    if (this.worker) {
+      this.post({ type: "load-checkpoint", snapshot: this.current });
+    }
+    return this.current;
+  }
+
   advance(inputs: SimulationInputs): Readonly<SimulationSnapshot> | null {
     let delivered = this.drain();
     this.bufferedDays += inputs.deltaDays;
@@ -226,6 +239,8 @@ export class SimulationClient {
         else this.fallback.advanceYears(request.inputs, request.years);
       } else if (request.type === "add-practice") {
         this.fallback.addPractice(request.practice);
+      } else if (request.type === "load-checkpoint") {
+        this.fallback.loadCheckpoint(request.snapshot);
       } else if (request.type === "advance-regions") {
         for (const region of request.regions) {
           let engine = this.regionalFallback.get(region.id);

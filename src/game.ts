@@ -81,6 +81,9 @@ import { createSubatomicSystem, type SubatomicSystem } from "./subatomic";
 import { originProfile, type OriginProfile } from "./origins";
 import { advanceWar, computeStrength, createWar, type WarState } from "./simulation/warfare.ts";
 import { SeededRandom } from "./simulation/random.ts";
+import { applyLocustDamage, resolveCatastropheDamage, rollCatastrophe } from "./catastrophes";
+import { buildNeighborSummaries, ObserverPanel } from "./observer-panel";
+import { parseWorldSave, serializeWorldSave, WORLD_SAVE_SCHEMA, type WorldSaveFile } from "./world-save";
 import { computeDemographics, type CatastropheState, type CivilizationGoal, type CommunicationLink, type Critter, type District, type ObservatoryView, type ObserverLens, type Person, type Society, type Tile, type TradeRoute, type WorldEvent } from "./game-types";
 
 
@@ -225,6 +228,8 @@ export class Game {
   private readonly simulation: SimulationClient;
   private readonly manifest: WorldManifest;
   private readonly chronicle: EventChronicle;
+  private readonly observerPanel: ObserverPanel;
+  private lastSavedSpeed = 4;
   private lastChronicleCheckpointYear = 0;
   private readonly directiveHistory: string[] = [];
   private lastSimulationInputs: SimulationInputs | null = null;
@@ -262,6 +267,16 @@ export class Game {
     this.originProfile = originProfile(config.origin);
     this.manifest = createWorldManifest(config);
     this.chronicle = new EventChronicle();
+    this.observerPanel = new ObserverPanel({
+      onFocusSociety: (societyId) => {
+        const home = this.settlementHome(societyId);
+        if (home) {
+          this.travelObserverTo(this.tileTop(home));
+          const soc = this.societies.get(societyId);
+          this.setHint(`Observer traveling to ${soc?.name ?? "neighboring society"}.`);
+        }
+      },
+    });
     this.gameRandom = new SeededRandom(config.seed ^ 0x47414d45);
     this.spacecraftMode = config.origin === "spacecraft";
     this.worldState = new WorldState(config.seed, config.archetype);
@@ -793,6 +808,132 @@ export class Game {
     });
     document.querySelector("#stop-world-run")?.addEventListener("click", () => this.worldRun?.abort());
     document.querySelector<HTMLButtonElement>("#export-manifest")?.addEventListener("click", () => this.downloadManifest());
+    document.querySelector<HTMLButtonElement>("#save-world")?.addEventListener("click", () => this.downloadWorldSave());
+    const loadInput = document.querySelector<HTMLInputElement>("#load-world-input");
+    document.querySelector<HTMLButtonElement>("#load-world")?.addEventListener("click", () => loadInput?.click());
+    loadInput?.addEventListener("change", () => {
+      const file = loadInput.files?.[0];
+      if (!file) return;
+      void file.text().then((raw) => this.loadWorldFromJson(raw)).catch((err) => {
+        this.setHint(err instanceof Error ? `Could not load save: ${err.message}` : "Could not load save file.");
+      }).finally(() => { loadInput.value = ""; });
+    });
+    document.querySelectorAll<HTMLButtonElement>("[data-directive]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const directive = button.dataset.directive as Directive | undefined;
+        if (!directive) return;
+        this.directiveQueue = [];
+        this.setDirective(directive);
+      });
+    });
+    const toggleCinematic = () => {
+      const app = document.querySelector("#app");
+      app?.classList.toggle("cinematic");
+    };
+    document.querySelector<HTMLButtonElement>("#toggle-cinematic")?.addEventListener("click", toggleCinematic);
+    document.querySelector<HTMLButtonElement>("#exit-cinematic")?.addEventListener("click", toggleCinematic);
+  }
+
+  private downloadWorldSave(): void {
+    this.simulation.setStores({ food: this.food, wood: this.wood, gold: this.gold });
+    const completed = this.simulation.drain();
+    if (completed) this.applySimulationSnapshot(completed);
+    this.captureChronicleCheckpoint();
+    const save: WorldSaveFile = {
+      schema: WORLD_SAVE_SCHEMA,
+      savedAt: new Date().toISOString(),
+      config: structuredClone(this.manifest.config),
+      simDays: this.simDays,
+      weatherDays: this.weatherDays,
+      stores: { food: this.food, wood: this.wood, gold: this.gold },
+      mood: this.mood,
+      technology: this.technology,
+      hullIntegrity: this.hullIntegrity,
+      directive: this.directive,
+      directiveQueue: [...this.directiveQueue],
+      directiveHistory: [...this.directiveHistory],
+      engineCheckpoint: structuredClone(this.simulation.snapshot),
+      worldState: this.worldState.exportState(),
+      people: this.people.map((p) => ({
+        id: p.id, name: p.name, q: p.q, r: p.r, homeQ: p.homeQ, homeR: p.homeR, workQ: p.workQ, workR: p.workR,
+        role: p.role, tribe: p.tribe, islandId: p.islandId, seed: p.seed, age: p.age,
+        strategy: structuredClone(p.strategy), knowledgeCarrier: [...p.knowledgeCarrier],
+      })),
+      societies: [...this.societies.values()].map((s) => structuredClone(s)),
+      chronicle: { events: this.chronicle.getEvents(), checkpoints: this.chronicle.getCheckpoints() },
+      camera: {
+        target: [this.controls.target.x, this.controls.target.y, this.controls.target.z],
+        position: [this.camera.position.x, this.camera.position.y, this.camera.position.z],
+      },
+    };
+    const url = URL.createObjectURL(new Blob([serializeWorldSave(save)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${this.manifest.id}-y${yearFromDays(this.simDays)}-save.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    this.setHint(`Saved complete world at Year ${yearFromDays(this.simDays)} (${this.people.length} people, ${this.societies.size} neighbors).`);
+  }
+
+  private loadWorldFromJson(raw: string): void {
+    const save = parseWorldSave(raw);
+    if (this.worldRun) this.worldRun.abort();
+    this.worldState.importState(save.worldState);
+    this.simDays = save.simDays;
+    this.weatherDays = save.weatherDays;
+    this.food = save.stores.food;
+    this.wood = save.stores.wood;
+    this.gold = save.stores.gold;
+    this.mood = save.mood;
+    this.technology = save.technology;
+    this.hullIntegrity = save.hullIntegrity;
+    this.directive = save.directive;
+    this.directiveQueue = [...save.directiveQueue];
+    this.directiveHistory.length = 0;
+    this.directiveHistory.push(...save.directiveHistory);
+    this.chronicle.load(save.chronicle.events, save.chronicle.checkpoints);
+    this.simulation.loadCheckpoint(save.engineCheckpoint);
+
+    // Clear existing rendered people & societies and rebuild from saved state.
+    for (const person of this.people) this.disposePersonMesh(person.mesh);
+    this.people.length = 0;
+    this.peopleByRegion.clear();
+    this.societies.clear();
+    for (const society of save.societies) this.societies.set(society.islandId, structuredClone(society));
+
+    // Reload visible tiles so buildings, territory, and overrides reflect the saved map.
+    for (const tile of this.tiles.values()) {
+      this.tileGroup.remove(tile.mesh);
+      if (tile.buildingMesh) tile.mesh.remove(tile.buildingMesh);
+    }
+    this.tiles.clear();
+    this.controls.target.set(...save.camera.target);
+    this.camera.position.set(...save.camera.position);
+    this.ensureWorld();
+
+    for (const saved of save.people) {
+      const tile = this.tiles.get(hexKey(saved.q, saved.r)) ?? this.settlementHome(saved.tribe ? saved.islandId : "player");
+      if (!tile) continue;
+      this.spawnOne(tile, saved.role, 0, saved.tribe, false);
+      const created = this.people[this.people.length - 1];
+      if (created) {
+        created.id = saved.id;
+        created.name = saved.name;
+        created.homeQ = saved.homeQ;
+        created.homeR = saved.homeR;
+        created.workQ = saved.workQ;
+        created.workR = saved.workR;
+        created.age = saved.age;
+        created.seed = saved.seed;
+        created.strategy = structuredClone(saved.strategy);
+        created.knowledgeCarrier = [...saved.knowledgeCarrier];
+      }
+    }
+    this.assignHomes();
+    this.assignJobs();
+    this.setDirective(this.directive);
+    this.refreshHud();
+    this.setHint(`Loaded saved world at Year ${yearFromDays(this.simDays)} (${this.people.length} residents).`);
   }
 
   private downloadManifest(): void {
@@ -846,10 +987,31 @@ export class Game {
     });
     this.canvas.addEventListener("pointerleave", () => { this.pointerDown = null; });
     window.addEventListener("keydown", (event) => {
-      if (!event.key.startsWith("Arrow") || this.isTyping() || document.querySelector("dialog[open]")) return;
-      this.navigationKeys.add(event.key);
-      this.observerMove = null;
-      event.preventDefault();
+      if (this.isTyping() || document.querySelector("dialog[open]")) return;
+      if (event.key.startsWith("Arrow")) {
+        this.navigationKeys.add(event.key);
+        this.observerMove = null;
+        event.preventDefault();
+        return;
+      }
+      if (event.code === "Space") {
+        event.preventDefault();
+        if (this.speed > 0) {
+          this.lastSavedSpeed = this.speed;
+          this.setObserverSpeed(0);
+        } else {
+          this.setObserverSpeed(this.lastSavedSpeed || 4);
+        }
+      } else if (event.key === "t" || event.key === "T") {
+        this.observerPanel.toggle();
+      } else if (event.key === "h" || event.key === "H") {
+        document.querySelector("#app")?.classList.toggle("cinematic");
+      } else if (event.key === "r" || event.key === "R") {
+        this.recenterObserver();
+      } else if (event.key === "Escape") {
+        this.observerPanel.hideInspection();
+        if (this.observerPanel.isOpen()) this.observerPanel.setOpen(false);
+      }
     });
     window.addEventListener("keyup", (event) => {
       if (!event.key.startsWith("Arrow")) return;
@@ -883,7 +1045,26 @@ export class Game {
       if (tile) {
         this.travelObserverTo(this.tileTop(tile));
         const society = tile.owner === "tribe" ? this.societies.get(tile.islandId) : null;
-        const place = society?.name ?? (tile.owner === "player" ? "the home settlement" : DISCOVER_COPY[tile.kind]);
+        const place = society?.name ?? (tile.owner === "player" ? "Home settlement" : DISCOVER_COPY[tile.kind]);
+        const stored = this.worldState.tile(tile.q, tile.r);
+        const historyMarks = Object.entries(stored.history)
+          .filter(([, value]) => value > 0.08)
+          .map(([mark, value]) => `${mark} ${Math.round(value * 100)}%`);
+        const onTile = this.people.find((p) => (p.q === tile.q && p.r === tile.r) || (p.homeQ === tile.q && p.homeR === tile.r) || (p.workQ === tile.q && p.workR === tile.r));
+        const bDef = tile.building ? BUILDINGS[tile.building] : null;
+        const staffText = tile.building
+          ? (!tile.ready ? "Under construction" : tile.building === "hut" ? `Houses ${bDef?.housing ?? 2}` : `${Math.round(this.staffFactor(tile) * 100)}% staffed`)
+          : null;
+        this.observerPanel.showInspection({
+          title: place,
+          subtitle: `${tile.biome} · ${tile.terrain}${tile.coast ? " · coast" : ""}${tile.wooded ? " · wooded" : ""}`,
+          coords: `(${tile.q}, ${tile.r})`,
+          building: bDef?.name ?? null,
+          staffing: staffText,
+          territory: tile.contestedWith ? `Contested (${tile.territory})` : tile.territory === "none" ? "Unclaimed" : tile.territory,
+          history: historyMarks,
+          resident: onTile ? `${onTile.name} · age ${Math.floor(onTile.age)} · ${onTile.role}` : null,
+        });
         this.setHint(`Observer traveling to ${place}.`);
         return;
       }
@@ -1567,9 +1748,24 @@ export class Game {
       if (button) button.disabled = true;
       if (status) status.textContent = `Asking ${model} to interpret the council proposal…`;
       try {
+        const simSnap = this.simulation.snapshot;
+        const activeCrisis = simSnap.pandemic && !simSnap.pandemic.resolved
+          ? "pandemic"
+          : this.catastrophe && !this.catastrophe.resolved
+            ? this.catastrophe.kind
+            : this.event !== "none" ? this.event : null;
         const interpretation = await interpretCouncilInstruction(text, {
           year: yearFromDays(this.simDays), people: snap.people, housing: snap.housing,
           food: snap.food, wood: snap.wood, gold: snap.gold, mood: snap.mood,
+          era: simSnap.era,
+          climateRegime: simSnap.climate.regime,
+          soil: Number(simSnap.ecology.soil.toFixed(2)),
+          forest: Number(simSnap.ecology.forest.toFixed(2)),
+          disease: Number(simSnap.ecology.disease.toFixed(2)),
+          health: Number(simSnap.health.toFixed(2)),
+          stability: Number(simSnap.stability.toFixed(2)),
+          neighbors: this.societies.size,
+          activeCrisis,
         }, apiKey, model, fetch, controller.signal);
         if ((window as unknown as { game: Game }).game !== this) return;
         directives = interpretation.directives.length > 0 ? interpretation.directives : localDirectives;
@@ -1841,6 +2037,7 @@ export class Game {
       } else {
         route.delivered = false;
       }
+      if (this.batchUpdating) continue;
       const from = this.tileTop(home);
       const to = this.tileTop(destination);
       const position = from.lerp(to, route.progress);
@@ -2844,6 +3041,7 @@ export class Game {
     const playerYield = { food: 0, gold: 0, wood: 0 };
     const workedByRegion = new Map<string, Record<BuildingId, number>>();
     const societyYield = new Map<string, { food: number; gold: number; wood: number }>();
+    const tribeStats = new Map<string, { happiness: number; housing: number; buildings: number; counts: Record<BuildingId, number> }>();
     let housing = 0;
     let happiness = 40;
     let markets = 0;
@@ -2854,6 +3052,16 @@ export class Game {
         housing += def.housing;
         happiness += def.happiness;
         if (tile.building === "market") markets += 1;
+      } else if (tile.owner === "tribe") {
+        let stats = tribeStats.get(tile.islandId);
+        if (!stats) {
+          stats = { happiness: 42, housing: 0, buildings: 0, counts: emptyCounts() };
+          tribeStats.set(tile.islandId, stats);
+        }
+        stats.happiness += def.happiness;
+        stats.housing += def.housing;
+        stats.buildings += 1;
+        stats.counts[tile.building] += 1;
       }
       const staff = this.staffFactor(tile);
       const region = tile.owner === "tribe" ? tile.islandId : "player";
@@ -2978,10 +3186,8 @@ export class Game {
         (alliedTowns * markets * 0.45 + this.tradeRoutes.size * markets * 1.25) * this.originProfile.production.gold,
     };
     const playerDemographics = computeDemographics(folk);
-    const depRatio = (playerDemographics.children + playerDemographics.elders) / Math.max(1, playerDemographics.adults);
-    const laborEff = 1 / (1 + depRatio * 0.25);
-    annualProduction.food *= laborEff;
-    annualProduction.wood *= laborEff;
+    // allocateLabor() already excludes children (<16) and elders (>=65) from staffing workplaces,
+    // so staffFactor() captures dependency directly without double-penalizing output.
     if (this.isMobilized("player")) {
       annualProduction.food *= 0.7;
       annualProduction.wood *= 0.7;
@@ -3028,25 +3234,18 @@ export class Game {
     for (const society of this.societies.values()) {
       const yieldNow = societyYield.get(society.islandId) ?? { food: 0, gold: 0, wood: 0 };
       const tribe = this.regionPeople(society.islandId);
-      let tribeHappiness = 42;
-      let tribeHousing = 0;
-      const counts = emptyCounts();
-      for (const tile of this.tiles.values()) {
-        if (tile.islandId !== society.islandId || tile.owner !== "tribe" || !tile.building) continue;
-        tribeHappiness += BUILDINGS[tile.building].happiness;
-        tribeHousing += BUILDINGS[tile.building].housing;
-        counts[tile.building] += 1;
-      }
+      const stats = tribeStats.get(society.islandId);
+      let tribeHappiness = stats?.happiness ?? 42;
+      const tribeHousing = stats?.housing ?? 0;
+      const counts = stats?.counts ?? emptyCounts();
       if (society.food < 1 && tribe.length > 0) tribeHappiness -= 16;
       if (tribe.length > tribeHousing) tribeHappiness -= 10;
       const tribeDemographics = computeDemographics(tribe);
-      const tribeDepRatio = (tribeDemographics.children + tribeDemographics.elders) / Math.max(1, tribeDemographics.adults);
-      const tribeLaborEff = 1 / (1 + tribeDepRatio * 0.25);
       const mobilized = this.isMobilized(society.islandId);
       const warFactor = mobilized ? 0.7 : 1;
       const annual = {
-        food: yieldNow.food / Math.max(deltaYears, 0.000001) * tribeLaborEff * warFactor,
-        wood: (yieldNow.wood / Math.max(deltaYears, 0.000001) * tribeLaborEff + 0.35) * warFactor,
+        food: yieldNow.food / Math.max(deltaYears, 0.000001) * warFactor,
+        wood: (yieldNow.wood / Math.max(deltaYears, 0.000001) + 0.35) * warFactor,
         gold: (yieldNow.gold / Math.max(deltaYears, 0.000001) + 0.4 + (society.relation <= -14 ? 0.7 : 0)) * warFactor,
       };
       regionalInputs.push({
@@ -3070,9 +3269,7 @@ export class Game {
           aggregateTraits: this.computeAggregateCulturalTraits(tribe),
         },
       });
-      society.stage = developmentStage(tribe.length, [...this.tiles.values()].filter(
-        (tile) => tile.islandId === society.islandId && tile.owner === "tribe" && tile.building,
-      ).length);
+      society.stage = developmentStage(tribe.length, stats?.buildings ?? 0);
     }
     const regionalSnapshots = this.simulation.advanceRegions(regionalInputs);
     this.lastRegionalSnapshots = regionalSnapshots;
@@ -3080,9 +3277,9 @@ export class Game {
       const remote = regionalSnapshots.get(society.islandId);
       if (!remote || this.lastAppliedRegionalSnapshots.get(society.islandId) === remote) continue;
       this.lastAppliedRegionalSnapshots.set(society.islandId, remote);
-      society.food = Math.min(55, remote.stores.food);
-      society.gold = Math.min(140, remote.stores.gold);
-      society.wood = Math.min(90, remote.stores.wood);
+      society.food = remote.stores.food;
+      society.gold = remote.stores.gold;
+      society.wood = remote.stores.wood;
       society.mood = Math.round((remote.health * 0.45 + remote.stability * 0.55) * 100);
       society.knowledge = remote.knowledge;
       society.populationCapacity = remote.populationCapacity;
@@ -3143,7 +3340,7 @@ export class Game {
     this.advanceCouncilOrder();
 
     this.hudTimer += simDt;
-    if (this.hudTimer > 0.25) {
+    if (!this.batchUpdating && this.hudTimer > 0.25) {
       this.hudTimer = 0;
       this.refreshHud();
     }
@@ -3758,90 +3955,45 @@ export class Game {
   private checkCatastrophe(_year: number): void {
     if (this.catastrophe && !this.catastrophe.resolved) return;
     this.catastrophe = null;
-    const tiles = [...this.tiles.values()];
-    const hasVolcanicTile = tiles.some((t) => t.biome === "volcanic");
-    const ventTile = tiles.find((t) => {
-      const sample = this.worldState.sample(t.q, t.r);
-      return sample?.landmark === "vent";
+    const rolled = rollCatastrophe({
+      spacecraftMode: this.spacecraftMode,
+      tiles: [...this.tiles.values()],
+      simDays: this.simDays,
+      regime: this.simulation.snapshot.climate.regime,
+      random: this.gameRandom,
+      hasVentLandmark: (tile) => this.worldState.sample(tile.q, tile.r)?.landmark === "vent",
     });
-
-    if (this.spacecraftMode) {
-      if (this.gameRandom.next() < 1 / 800) {
-        const intensity = 0.3 + this.gameRandom.next() * 0.5;
-        this.hullIntegrity = Math.max(12, this.hullIntegrity - (5 + intensity * 10));
-        this.setHint("A meteorite strikes the hull. Integrity drops; repair modules respond.");
-      }
+    if (rolled.kind === "none") return;
+    if (rolled.kind === "hull-strike") {
+      this.hullIntegrity = Math.max(12, this.hullIntegrity - rolled.hullDamage);
+      this.setHint(rolled.hint);
       return;
     }
-
-    const regime = this.simulation.snapshot.climate.regime;
-
-    if (this.gameRandom.next() < (1 / 100) * (hasVolcanicTile ? 2.5 : 1)) {
-      const epicenter = (hasVolcanicTile ? tiles.find((t) => t.biome === "volcanic") : undefined) ?? tiles[Math.floor(this.gameRandom.next() * tiles.length)];
-      if (epicenter) {
-        const intensity = 0.4 + this.gameRandom.next() * 0.4;
-        this.catastrophe = { kind: "earthquake", epicenterQ: epicenter.q, epicenterR: epicenter.r, radius: 2 + Math.floor(this.gameRandom.next() * 3), intensity, startDay: this.simDays, durationDays: 0.5, buildingsDestroyed: 0, resolved: false };
-        this.setHint("An earthquake shakes the land. Buildings tremble.");
-        if (epicenter.coast && this.gameRandom.next() < 0.4) {
-          this.catastrophe.kind = "tsunami";
-          this.catastrophe.radius = 99;
-          this.setHint("An earthquake triggers a tsunami. Coastal settlements are at risk.");
-        }
-        return;
-      }
-    }
-
-    if (ventTile && this.gameRandom.next() < 1 / 200) {
-      const intensity = 0.5 + this.gameRandom.next() * 0.35;
-      this.catastrophe = { kind: "eruption", epicenterQ: ventTile.q, epicenterR: ventTile.r, radius: 3 + Math.floor(this.gameRandom.next() * 4), intensity, startDay: this.simDays, durationDays: 3, buildingsDestroyed: 0, resolved: false };
-      this.lastEruptionDay = this.simDays;
-      this.setHint("The volcano erupts. Lava and ash engulf the surroundings.");
-      return;
-    }
-
-    if (this.gameRandom.next() < 1 / 800) {
-      const epicenter = tiles[Math.floor(this.gameRandom.next() * tiles.length)];
-      if (epicenter) {
-        const intensity = 0.5 + this.gameRandom.next() * 0.4;
-        this.catastrophe = { kind: "meteorite", epicenterQ: epicenter.q, epicenterR: epicenter.r, radius: 1 + Math.floor(this.gameRandom.next() * 3), intensity, startDay: this.simDays, durationDays: 0, buildingsDestroyed: 0, resolved: false };
-        this.worldState.setLandmarkOverride(epicenter.q, epicenter.r, "crater");
-        this.setHint("A meteorite strikes the earth. A crater marks the impact.");
-        return;
-      }
-    }
-
-    const locustChance = (1 / 50) * (regime === "dry" || regime === "dry-cold" ? 2 : 1);
-    if (this.gameRandom.next() < locustChance) {
-      this.catastrophe = { kind: "locusts", epicenterQ: 0, epicenterR: 0, radius: 0, intensity: 0.6, startDay: this.simDays, durationDays: 0.8, buildingsDestroyed: 0, resolved: false };
+    if (rolled.kind === "locusts") {
+      this.catastrophe = rolled.catastrophe;
       this.food *= 0.4;
-      for (const society of this.societies.values()) society.food *= 0.45;
-      this.setHint("A locust swarm descends. Stored food is devastated and farms suffer.");
-      this.catastrophe.resolved = true;
+      applyLocustDamage(this.societies.values());
+      this.setHint(rolled.hint);
       return;
     }
+    this.catastrophe = rolled.catastrophe;
+    if (rolled.eruption) this.lastEruptionDay = this.simDays;
+    if (rolled.markCrater) this.worldState.setLandmarkOverride(rolled.markCrater.q, rolled.markCrater.r, "crater");
+    this.setHint(rolled.hint);
   }
 
   private resolveCatastrophe(): void {
     const cat = this.catastrophe;
     if (!cat || cat.resolved) return;
-
     const snapshot = this.simulation.snapshot;
-    const forms = new Set(snapshot.institutions.forms);
-    const mitigation = (forms.has("watch") ? 0.15 : 0) + (snapshot.culture.traits.resilience * 0.1) + (forms.has("maintenance") ? 0.12 : 0);
-
-    const toRemovePersons: number[] = [];
-    let destroyed = 0;
-
-    if (cat.kind === "tsunami") {
-      for (const tile of this.tiles.values()) {
-        if (!tile.coast || !tile.building) continue;
-        if (this.gameRandom.next() >= cat.intensity * (1 - mitigation)) continue;
+    const outcome = resolveCatastropheDamage(cat, {
+      tiles: this.tiles.values(),
+      people: this.people,
+      institutionForms: snapshot.institutions.forms,
+      resilience: snapshot.culture.traits.resilience,
+      random: this.gameRandom,
+      onDestroyBuilding: (tile) => {
         if (tile.buildingMesh) tile.mesh.remove(tile.buildingMesh);
-        if (tile.building === "hut") {
-          for (let i = 0; i < this.people.length; i++) {
-            if (this.people[i].homeQ === tile.q && this.people[i].homeR === tile.r) toRemovePersons.push(i);
-          }
-        }
         this.recordStratigraphy(tile, "abandonment", 0.65);
         tile.building = null;
         tile.buildingMesh = null;
@@ -3849,58 +4001,23 @@ export class Game {
         tile.buildLeft = 0;
         tile.buildTotal = 0;
         this.persistTile(tile);
-        destroyed += 1;
-      }
-    } else {
-      for (const tile of this.tiles.values()) {
-        if (!tile.building) continue;
-        if (hexDistance(tile.q - cat.epicenterQ, tile.r - cat.epicenterR) > cat.radius) continue;
-        if (this.gameRandom.next() >= cat.intensity * (1 - mitigation)) continue;
-        if (tile.buildingMesh) tile.mesh.remove(tile.buildingMesh);
-        if (tile.building === "hut") {
-          for (let i = 0; i < this.people.length; i++) {
-            if (this.people[i].homeQ === tile.q && this.people[i].homeR === tile.r) toRemovePersons.push(i);
-          }
-        }
-        this.recordStratigraphy(tile, "abandonment", 0.65);
-        tile.building = null;
-        tile.buildingMesh = null;
-        tile.ready = false;
-        tile.buildLeft = 0;
-        tile.buildTotal = 0;
-        this.persistTile(tile);
-        destroyed += 1;
-      }
-
-      if (cat.kind === "eruption") {
-        for (const tile of this.tiles.values()) {
-          if (hexDistance(tile.q - cat.epicenterQ, tile.r - cat.epicenterR) > Math.max(1, Math.floor(cat.radius * 0.5))) continue;
-          this.worldState.setBiomeOverride(tile.q, tile.r, "volcanic");
-        }
-      }
-    }
-
-    const uniquePersons = [...new Set(toRemovePersons)].sort((a, b) => b - a);
-    for (const idx of uniquePersons) {
-      const person = this.people[idx];
-      if (person) {
+      },
+      onVolcanicBiome: (q, r) => this.worldState.setBiomeOverride(q, r, "volcanic"),
+      onRemovePerson: (idx) => {
+        const person = this.people[idx];
+        if (!person) return;
         this.removeFromRegionIndex(person);
         this.disposePersonMesh(person.mesh);
         this.people.splice(idx, 1);
-      }
-    }
-
-    if (destroyed > 0 || uniquePersons.length > 0) {
+      },
+    });
+    if (outcome.destroyed > 0 || outcome.casualties > 0) {
       this.assignHomes();
       this.assignJobs();
     }
-
-    cat.buildingsDestroyed = destroyed;
-    cat.resolved = true;
-    const moodPenalty = Math.min(30, 15 + destroyed * 2);
-    this.mood = Math.max(0, this.mood - moodPenalty);
-    if (destroyed > 0) {
-      this.setHint(`The ${cat.kind} destroyed ${destroyed} building${destroyed > 1 ? "s" : ""}. Mood falls as the settlement recovers.`);
+    this.mood = Math.max(0, this.mood - outcome.moodPenalty);
+    if (outcome.destroyed > 0) {
+      this.setHint(`The ${cat.kind} destroyed ${outcome.destroyed} building${outcome.destroyed > 1 ? "s" : ""}. Mood falls as the settlement recovers.`);
     }
   }
 
@@ -4253,6 +4370,22 @@ export class Game {
       cause,
       scenario: this.spacecraftMode ? "spacecraft" : "planet",
       flowBreakdown: simulation.flowBreakdown,
+    });
+    this.observerPanel.update({
+      year: yearFromDays(this.simDays),
+      season: this.season,
+      origin: this.origin,
+      snapshot: simulation,
+      demographics: computeDemographics(this.citizens()),
+      housing: snap.housing,
+      neighbors: buildNeighborSummaries(
+        this.societies.values(),
+        (id) => this.regionPeople(id).length,
+        (id) => this.tradeRoutes.has(id),
+      ),
+      checkpoints: this.chronicle.getCheckpoints(),
+      events: this.chronicle.getEvents(),
+      spacecraftMode: this.spacecraftMode,
     });
     if (this.citizens().length > 0 && this.food < 1) this.setHint("The village is hungry. Auto will try a farm or fishery.");
   }

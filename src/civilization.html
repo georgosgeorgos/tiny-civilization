@@ -3,9 +3,16 @@
       <canvas id="scene" aria-label="Civilization world. Drag to orbit, scroll to zoom, or click to travel."></canvas>
       <div class="vignette"></div>
       <header class="hud hud-top">
-        <div class="brand">Tiny Civilization</div>
-        <button type="button" id="new-world" class="new-world">New world</button>
-        <button type="button" id="export-manifest" class="new-world">Export chronicle</button>
+        <div class="top-actions">
+          <div class="brand">Tiny Civilization</div>
+          <button type="button" id="new-world" class="new-world">New world</button>
+          <button type="button" id="toggle-trends" class="new-world" aria-expanded="false" aria-controls="trends-drawer" title="Trends, Society & Chronicle (T)">Trends</button>
+          <button type="button" id="save-world" class="new-world" title="Save complete world state to JSON">Save</button>
+          <button type="button" id="load-world" class="new-world" title="Load a saved world JSON">Load</button>
+          <input type="file" id="load-world-input" accept=".json,application/json" hidden />
+          <button type="button" id="export-manifest" class="new-world" title="Export research chronicle & checkpoints">Chronicle</button>
+          <button type="button" id="toggle-cinematic" class="new-world" title="Hide interface for cinematic view (H)">Hide HUD</button>
+        </div>
         <div class="stats">
           <span id="stat-turn">Year 1 · Spring</span>
           <span id="stat-goal">Milestone: prosperity</span>
@@ -15,18 +22,36 @@
           <span id="stat-mood" class="resource">Mood 52</span>
           <span id="stat-health" class="resource">Health 100</span>
           <span id="stat-people">People 0</span><span id="stat-generations"></span>
+          <span id="stat-isles">Towns 0</span>
+          <span id="stat-trade">Routes 0</span>
           <span id="stat-tech">Tech 1</span>
           <span id="stat-evolution">Foundational</span>
           <span id="stat-land" class="resource">Land 100</span>
           <span id="stat-culture">unsettled custom</span>
         </div>
       </header>
+      <button type="button" id="exit-cinematic" class="hud exit-cinematic" title="Restore HUD (H)">Show HUD (H)</button>
       <aside class="hud observer" aria-live="polite">
         <div class="observer-title">Civilization observer</div>
         <div class="system-reading"><strong id="system-outlook">Reading the settlement…</strong><span id="system-cause">Conditions are still forming.</span></div>
         <ol id="activity-feed" class="activity-feed"></ol>
-        <p>The council acts autonomously; write directives to change its priorities. Click to travel or use arrow keys to move the observer; the log records each significant decision.</p>
+        <p>Click any tile to travel &amp; inspect · <b>Space</b> pause · <b>T</b> trends · <b>H</b> hide HUD · <b>R</b> recenter.</p>
       </aside>
+      <aside id="trends-drawer" class="hud trends-drawer" aria-hidden="true" aria-label="Trends, Society and Chronicle">
+        <div class="trends-head">
+          <div class="trends-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected="true" class="active" data-panel-tab="trends">Trends</button>
+            <button type="button" role="tab" aria-selected="false" data-panel-tab="society">Society</button>
+            <button type="button" role="tab" aria-selected="false" data-panel-tab="chronicle">Chronicle</button>
+          </div>
+          <button type="button" id="close-trends" class="icon-close" aria-label="Close panel">×</button>
+        </div>
+        <div id="trends-body" class="trends-body"></div>
+      </aside>
+      <section id="tile-inspector" class="hud tile-inspector" aria-live="polite">
+        <button type="button" id="close-inspector" class="icon-close" aria-label="Close inspector">×</button>
+        <div id="tile-inspector-body"></div>
+      </section>
         <div id="event-banner" class="hud event-banner" style="display:none"></div>
         <p id="hint" class="hud hud-hint">The council is growing the camp. Write a directive to change its priorities.</p>
       <footer class="hud hud-bottom">
@@ -43,7 +68,15 @@
         <section class="council" aria-label="Council directives">
           <div class="council-title">Propose a change</div>
           <p id="council-order" class="council-order">The council is keeping the settlement balanced.</p>
-          <form id="directive-form"><input id="directive-input" aria-label="Possible change for the council" maxlength="400" placeholder="e.g. secure food; favor trade; build homes" /><button type="submit">Propose change</button></form>
+          <div class="directive-buttons" aria-label="Quick council priorities">
+            <button type="button" data-directive="balanced" class="active">Balance</button>
+            <button type="button" data-directive="food">Food</button>
+            <button type="button" data-directive="growth">Growth</button>
+            <button type="button" data-directive="wealth">Wealth</button>
+            <button type="button" data-directive="culture">Culture</button>
+            <button type="button" data-directive="frontier">Frontier</button>
+          </div>
+          <form id="directive-form"><input id="directive-input" aria-label="Possible change for the council" maxlength="400" placeholder="e.g. secure food; favor trade; build homes" /><button type="submit">Propose</button></form>
           <details class="openrouter-settings"><summary>AI council interpreter · optional</summary><div class="openrouter-fields"><label>OpenRouter API key<input id="openrouter-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key for this visit" /></label><label>Model ID<input id="openrouter-model" type="text" autocomplete="off" spellcheck="false" value="deepseek/deepseek-v4.1-flash" /></label><small>With a key, council proposals are sent to OpenRouter. The app does not save your key; clear this field to stop using it. API charges may apply. Without a key, local rules still work.</small></div></details>
           <p id="openrouter-status" class="openrouter-status" role="status" aria-live="polite"></p>
         </section>
