@@ -11,6 +11,7 @@
           <button type="button" id="load-world" class="new-world" title="Load a saved world JSON">Load</button>
           <input type="file" id="load-world-input" accept=".json,application/json" hidden />
           <button type="button" id="export-manifest" class="new-world" title="Export research chronicle & checkpoints">Chronicle</button>
+          <button type="button" id="toggle-sound" class="new-world" aria-pressed="false" title="Toggle ambient ocean & weather soundscape (M)">Sound</button>
           <button type="button" id="toggle-cinematic" class="new-world" title="Hide interface for cinematic view (H)">Hide HUD</button>
         </div>
         <div class="stats">
@@ -35,7 +36,7 @@
         <div class="observer-title">Civilization observer</div>
         <div class="system-reading"><strong id="system-outlook">Reading the settlement…</strong><span id="system-cause">Conditions are still forming.</span></div>
         <ol id="activity-feed" class="activity-feed"></ol>
-        <p>Click any tile to travel &amp; inspect · <b>Space</b> pause · <b>T</b> trends · <b>H</b> hide HUD · <b>R</b> recenter.</p>
+        <p>Click any tile to travel &amp; inspect · <b>WASD</b>/Arrows move · <b>Space</b> pause · <b>T</b> trends · <b>M</b> sound · <b>H</b> hide HUD.</p>
       </aside>
       <aside id="trends-drawer" class="hud trends-drawer" aria-hidden="true" aria-label="Trends, Society and Chronicle">
         <div class="trends-head">

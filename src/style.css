@@ -716,3 +716,26 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .insp-row b { color: var(--ink); font-weight: 600; text-align: right; text-transform: capitalize; }
 .insp-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .insp-tags span { font-size: 9px; padding: 2px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: var(--muted); text-transform: capitalize; }
+
+/* Sleek dark-glass scrollbars */
+.hud-bottom::-webkit-scrollbar,
+.trends-body::-webkit-scrollbar,
+.activity-feed::-webkit-scrollbar {
+  width: 6px;
+}
+.hud-bottom::-webkit-scrollbar-track,
+.trends-body::-webkit-scrollbar-track,
+.activity-feed::-webkit-scrollbar-track {
+  background: transparent;
+}
+.hud-bottom::-webkit-scrollbar-thumb,
+.trends-body::-webkit-scrollbar-thumb,
+.activity-feed::-webkit-scrollbar-thumb {
+  background: rgba(255, 236, 200, 0.22);
+  border-radius: 999px;
+}
+.hud-bottom::-webkit-scrollbar-thumb:hover,
+.trends-body::-webkit-scrollbar-thumb:hover,
+.activity-feed::-webkit-scrollbar-thumb:hover {
+  background: rgba(124, 224, 194, 0.5);
+}

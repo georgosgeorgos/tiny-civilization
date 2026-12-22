@@ -12,6 +12,7 @@ import { hash2, hexDistance, hexesInRadius, hexKey, hexNeighbors, hexToWorld, wo
 import {
   createClouds,
   createEnvironment,
+  createHexRing,
   createSky,
   createSkyDome,
   createStars,
@@ -82,6 +83,7 @@ import { originProfile, type OriginProfile } from "./origins";
 import { advanceWar, computeStrength, createWar, type WarState } from "./simulation/warfare.ts";
 import { SeededRandom } from "./simulation/random.ts";
 import { applyLocustDamage, resolveCatastropheDamage, rollCatastrophe } from "./catastrophes";
+import { AmbienceEngine } from "./ambience";
 import { buildNeighborSummaries, ObserverPanel } from "./observer-panel";
 import { parseWorldSave, serializeWorldSave, WORLD_SAVE_SCHEMA, type WorldSaveFile } from "./world-save";
 import { computeDemographics, type CatastropheState, type CivilizationGoal, type CommunicationLink, type Critter, type District, type ObservatoryView, type ObserverLens, type Person, type Society, type Tile, type TradeRoute, type WorldEvent } from "./game-types";
@@ -229,6 +231,8 @@ export class Game {
   private readonly manifest: WorldManifest;
   private readonly chronicle: EventChronicle;
   private readonly observerPanel: ObserverPanel;
+  private readonly ambience = new AmbienceEngine();
+  private readonly selectionRing: THREE.Line;
   private lastSavedSpeed = 4;
   private lastChronicleCheckpointYear = 0;
   private readonly directiveHistory: string[] = [];
@@ -382,6 +386,9 @@ export class Game {
     this.scene.add(this.communicationGroup);
     this.scene.add(this.peopleGroup);
     this.scene.add(this.life.group);
+    this.selectionRing = createHexRing(HEX_SIZE * 0.96);
+    this.selectionRing.visible = false;
+    this.scene.add(this.selectionRing);
     if (this.spacecraftMode) {
       this.camera.position.set(23, 28, 30);
       this.controls.target.set(0, 0, 0);
@@ -832,6 +839,16 @@ export class Game {
     };
     document.querySelector<HTMLButtonElement>("#toggle-cinematic")?.addEventListener("click", toggleCinematic);
     document.querySelector<HTMLButtonElement>("#exit-cinematic")?.addEventListener("click", toggleCinematic);
+    const soundBtn = document.querySelector<HTMLButtonElement>("#toggle-sound");
+    soundBtn?.addEventListener("click", () => {
+      const on = this.ambience.toggle();
+      soundBtn.classList.toggle("active", on);
+      soundBtn.textContent = on ? "Sound: On" : "Sound";
+      soundBtn.setAttribute("aria-pressed", String(on));
+    });
+    document.querySelector<HTMLButtonElement>("#close-inspector")?.addEventListener("click", () => {
+      this.selectionRing.visible = false;
+    });
   }
 
   private downloadWorldSave(): void {
@@ -988,8 +1005,9 @@ export class Game {
     this.canvas.addEventListener("pointerleave", () => { this.pointerDown = null; });
     window.addEventListener("keydown", (event) => {
       if (this.isTyping() || document.querySelector("dialog[open]")) return;
-      if (event.key.startsWith("Arrow")) {
-        this.navigationKeys.add(event.key);
+      const key = event.key;
+      if (key.startsWith("Arrow") || key === "w" || key === "a" || key === "s" || key === "d" || key === "W" || key === "A" || key === "S" || key === "D") {
+        this.navigationKeys.add(key.toLowerCase());
         this.observerMove = null;
         event.preventDefault();
         return;
@@ -1002,21 +1020,39 @@ export class Game {
         } else {
           this.setObserverSpeed(this.lastSavedSpeed || 4);
         }
-      } else if (event.key === "t" || event.key === "T") {
+      } else if (key === "t" || key === "T") {
         this.observerPanel.toggle();
-      } else if (event.key === "h" || event.key === "H") {
+      } else if (key === "h" || key === "H") {
         document.querySelector("#app")?.classList.toggle("cinematic");
-      } else if (event.key === "r" || event.key === "R") {
+      } else if (key === "m" || key === "M") {
+        const on = this.ambience.toggle();
+        const soundBtn = document.querySelector<HTMLButtonElement>("#toggle-sound");
+        if (soundBtn) {
+          soundBtn.classList.toggle("active", on);
+          soundBtn.textContent = on ? "Sound: On" : "Sound";
+          soundBtn.setAttribute("aria-pressed", String(on));
+        }
+      } else if (key === "r" || key === "R") {
         this.recenterObserver();
-      } else if (event.key === "Escape") {
+      } else if (key === "1") {
+        this.setZoom(70);
+      } else if (key === "2") {
+        this.setObservatoryView("world");
+      } else if (key === "3") {
+        this.setObservatoryView("universe");
+      } else if (key === "4") {
+        this.setObservatoryView("subatomic");
+      } else if (key === "Escape") {
         this.observerPanel.hideInspection();
+        this.selectionRing.visible = false;
         if (this.observerPanel.isOpen()) this.observerPanel.setOpen(false);
       }
     });
     window.addEventListener("keyup", (event) => {
-      if (!event.key.startsWith("Arrow")) return;
-      const wasNavigating = this.navigationKeys.has(event.key);
-      this.navigationKeys.delete(event.key);
+      const lower = event.key.toLowerCase();
+      if (!event.key.startsWith("Arrow") && lower !== "w" && lower !== "a" && lower !== "s" && lower !== "d") return;
+      const wasNavigating = this.navigationKeys.has(lower);
+      this.navigationKeys.delete(lower);
       if (wasNavigating) event.preventDefault();
     });
     window.addEventListener("blur", () => this.navigationKeys.clear());
@@ -1043,7 +1079,10 @@ export class Game {
       while (object && (typeof object.userData.q !== "number" || typeof object.userData.r !== "number")) object = object.parent;
       const tile = object ? this.tiles.get(hexKey(object.userData.q as number, object.userData.r as number)) : undefined;
       if (tile) {
-        this.travelObserverTo(this.tileTop(tile));
+        const top = this.tileTop(tile);
+        this.travelObserverTo(top);
+        this.selectionRing.position.set(top.x, top.y + 0.04, top.z);
+        this.selectionRing.visible = true;
         const society = tile.owner === "tribe" ? this.societies.get(tile.islandId) : null;
         const place = society?.name ?? (tile.owner === "player" ? "Home settlement" : DISCOVER_COPY[tile.kind]);
         const stored = this.worldState.tile(tile.q, tile.r);
@@ -1153,10 +1192,10 @@ export class Game {
     forward.normalize();
     const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
     const direction = new THREE.Vector3();
-    if (this.navigationKeys.has("ArrowUp")) direction.add(forward);
-    if (this.navigationKeys.has("ArrowDown")) direction.sub(forward);
-    if (this.navigationKeys.has("ArrowRight")) direction.add(right);
-    if (this.navigationKeys.has("ArrowLeft")) direction.sub(right);
+    if (this.navigationKeys.has("arrowup") || this.navigationKeys.has("w")) direction.add(forward);
+    if (this.navigationKeys.has("arrowdown") || this.navigationKeys.has("s")) direction.sub(forward);
+    if (this.navigationKeys.has("arrowright") || this.navigationKeys.has("d")) direction.add(right);
+    if (this.navigationKeys.has("arrowleft") || this.navigationKeys.has("a")) direction.sub(right);
     if (direction.lengthSq() === 0) return;
     const distance = this.camera.position.distanceTo(this.controls.target);
     direction.normalize().multiplyScalar(dt * THREE.MathUtils.clamp(distance * 0.28, 18, 120));
@@ -4151,15 +4190,22 @@ export class Game {
     this.sunLight.intensity = 0.15 + day * 2.95;
     this.hemi.intensity = 0.12 + day * 0.32;
     this.fill.intensity = 0.05 + day * 0.18;
-    this.sunLight.color.set(day > 0.35 ? 0xfff0d2 : 0xffb070);
-    (this.sunDisc.material as THREE.MeshBasicMaterial).color.set(day > 0.2 ? 0xffe6b0 : 0xff8148);
+    const goldenHour = Math.max(0, 1 - Math.abs(day - 0.24) * 4.5);
+    const sunColor = new THREE.Color(day > 0.35 ? 0xfff0d2 : 0xffa65e);
+    if (this.visualSeason === "Winter") sunColor.lerp(new THREE.Color(0xdcecff), 0.22);
+    else if (this.visualSeason === "Autumn") sunColor.lerp(new THREE.Color(0xffd29a), 0.2);
+    if (goldenHour > 0) sunColor.lerp(new THREE.Color(0xff9452), goldenHour * 0.55);
+    this.sunLight.color.copy(sunColor);
+    (this.sunDisc.material as THREE.MeshBasicMaterial).color.set(day > 0.2 ? 0xffe6b0 : 0xff7b42);
     this.sunDisc.visible = dir.y > -0.05;
     this.moonDisc.visible = dir.y < 0.15;
     this.renderer.toneMappingExposure = 0.72 + day * 0.42;
-    this.scene.environmentIntensity = 0.12 + day * 0.2;
+    this.scene.environmentIntensity = 0.14 + day * 0.22;
 
     const storm = this.weather === "storm" ? 0.22 : this.weather === "rain" ? 0.1 : this.weather === "overcast" ? 0.045 : 0;
     const fog = day > 0.25 ? new THREE.Color().setHSL(0.48, this.visualStyle === "austere" ? 0.1 : 0.22, 0.55 + day * 0.12 - storm * 0.18) : new THREE.Color(this.visualStyle === "radiant" ? 0x10102e : 0x0b1522);
+    if (goldenHour > 0 && this.weather === "clear") fog.lerp(new THREE.Color(0xe8a57a), goldenHour * 0.28);
+    if (this.visualSeason === "Winter" && day > 0.25) fog.lerp(new THREE.Color(0xc8dce8), 0.24);
     if (this.event === "ash") fog.lerp(new THREE.Color(0x6a6058), 0.35);
     if (this.event === "drought") fog.lerp(new THREE.Color(0xc4b07a), 0.2);
     if (this.scene.fog instanceof THREE.FogExp2) {
@@ -4169,13 +4215,14 @@ export class Game {
     this.scene.background = fog.clone();
     const skyMat = this.skyDome.material as THREE.MeshBasicMaterial;
     const saturation = this.visualStyle === "radiant" ? 1.12 : this.visualStyle === "austere" ? 0.78 : 1;
-    skyMat.color.setRGB((0.25 + day * 0.75 - storm) * saturation, (0.28 + day * 0.72 - storm) * saturation, (0.4 + day * 0.6 - storm * 0.4) * saturation);
+    skyMat.color.setRGB((0.25 + day * 0.75 - storm + goldenHour * 0.12) * saturation, (0.28 + day * 0.72 - storm) * saturation, (0.4 + day * 0.6 - storm * 0.4 - goldenHour * 0.08) * saturation);
     (this.stars.material as THREE.PointsMaterial).opacity = Math.max(0, 0.85 - day * 1.4);
 
     const nightGlow = (1 - day) * (1 - day);
+    const flicker = 0.92 + Math.sin(this.clock.elapsedTime * 5.2) * 0.08;
     for (const object of this.nightLights) {
       const material = object.material as THREE.MeshStandardMaterial;
-      material.emissiveIntensity = 0.15 + nightGlow * 1.6 + (object.userData.shrineOrb ? 0.35 : 0);
+      material.emissiveIntensity = (0.18 + nightGlow * 1.85 + (object.userData.shrineOrb ? 0.4 : 0)) * flicker;
     }
     const waterMat = this.water.mesh.material as THREE.MeshStandardMaterial;
     waterMat.color.set(day > 0.3 ? (this.weather === "storm" ? 0x0e5a62 : 0x14838a) : 0x0a2c38);
@@ -4183,10 +4230,12 @@ export class Game {
     this.hemi.intensity = (0.12 + day * 0.32) * (this.weather === "clear" ? 1 : this.weather === "overcast" ? 0.91 : 0.82);
     this.fill.intensity = (0.05 + day * 0.18) * (this.weather === "storm" ? 0.4 : 1);
     this.renderer.toneMappingExposure = (0.72 + day * 0.42) * (this.weather === "storm" ? 0.88 : 1);
+    const cloudTint = new THREE.Color(this.weather === "storm" ? 0x8a94a0 : this.weather === "rain" ? 0xc8d0d8 : this.weather === "overcast" ? 0xb4bfca : 0xfff4e4);
+    if (goldenHour > 0 && this.weather === "clear") cloudTint.lerp(new THREE.Color(0xffb480), goldenHour * 0.65);
     this.clouds.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return;
       const mat = object.material as THREE.MeshStandardMaterial;
-      mat.color.setHex(this.weather === "storm" ? 0x8a94a0 : this.weather === "rain" ? 0xc8d0d8 : this.weather === "overcast" ? 0xb4bfca : 0xfff4e4);
+      mat.color.copy(cloudTint);
       mat.opacity = this.weather === "clear" ? 0.82 : this.weather === "overcast" ? 0.86 : 0.9;
     });
   }
@@ -4221,6 +4270,7 @@ export class Game {
     const cycle: CivilizationGoal[] = ["survive", "prosper", "explore", "knowledge", "network"];
     this.goal = cycle[(cycle.indexOf(completed) + 1) % cycle.length] ?? "prosper";
     this.goalTier += 1;
+    if (!this.batchUpdating) this.ambience.playMilestone();
     this.setHint(`${completed === "network" ? "Trade-network" : completed[0].toUpperCase() + completed.slice(1)} milestone complete. The civilization enters chapter ${this.goalTier}.`);
   }
 
@@ -4582,8 +4632,13 @@ export class Game {
     this.ensureWorld();
     if (!this.spacecraftMode) {
       this.water.update(time);
-      this.life.update(dt, time, this.controls.target, this.weather);
+      this.life.update(dt, time, this.controls.target, this.weather, this.visualSeason, daylight(hourFromDays(this.visualDays)));
     }
+    if (this.selectionRing.visible) {
+      const pulse = 1 + Math.sin(time * 3.4) * 0.04;
+      this.selectionRing.scale.set(pulse, 1, pulse);
+    }
+    this.ambience.update(time, this.weather, this.spacecraftMode);
     this.tuneQuality(dt);
     if (simDt > 0) {
       if (!this.spacecraftMode) {
