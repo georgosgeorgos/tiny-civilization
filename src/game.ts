@@ -61,7 +61,8 @@ import { institutionEffects } from "./simulation/institutions.ts";
 import { innovationEffects } from "./simulation/innovation.ts";
 import { SimulationClient } from "./simulation/client.ts";
 import type { CulturalState, CultureTraits, RegionSimulationInput, SimulationInputs } from "./simulation/types.ts";
-import type { Capabilities } from "./simulation/evolution.ts";
+import type { Capabilities, EvolutionEra } from "./simulation/evolution.ts";
+import { disposeEraMonument, ERA_MONUMENT_TITLES, makeEraMonument, updateEraMonument } from "./era-monuments";
 import { exchangeRegions, type NetworkConnection, type NetworkRegion } from "./simulation/network.ts";
 import { forkCulture, shouldSocietyCollapse, shouldSocietyFragment } from "./simulation/lineage.ts";
 import { generatePersonName } from "./simulation/culture.ts";
@@ -233,6 +234,10 @@ export class Game {
   private readonly observerPanel: ObserverPanel;
   private readonly ambience = new AmbienceEngine();
   private readonly selectionRing: THREE.Line;
+  private readonly monumentGroup = new THREE.Group();
+  private eraMonument: THREE.Group | null = null;
+  private monumentEra: EvolutionEra | null = null;
+  private monumentTarget = new THREE.Vector3();
   private lastSavedSpeed = 4;
   private lastChronicleCheckpointYear = 0;
   private readonly directiveHistory: string[] = [];
@@ -278,6 +283,13 @@ export class Game {
           this.travelObserverTo(this.tileTop(home));
           const soc = this.societies.get(societyId);
           this.setHint(`Observer traveling to ${soc?.name ?? "neighboring society"}.`);
+        }
+      },
+      onFocusMonument: () => {
+        if (this.eraMonument) {
+          this.frameObserver(this.monumentTarget, 28);
+          const info = this.monumentEra ? ERA_MONUMENT_TITLES[this.monumentEra] : null;
+          this.setHint(info ? `Visiting ${info.name} (${this.monumentEra} era landmark).` : "Visiting the civilization landmark.");
         }
       },
     });
@@ -386,6 +398,7 @@ export class Game {
     this.scene.add(this.communicationGroup);
     this.scene.add(this.peopleGroup);
     this.scene.add(this.life.group);
+    this.scene.add(this.monumentGroup);
     this.selectionRing = createHexRing(HEX_SIZE * 0.96);
     this.selectionRing.visible = false;
     this.scene.add(this.selectionRing);
@@ -412,6 +425,7 @@ export class Game {
     applySeasonPalette(this.season);
     this.updateLighting();
     this.seedCivilization();
+    this.syncEraMonument(this.simulation.snapshot.era, false);
     this.captureChronicleCheckpoint();
     this.refreshHud();
     (window as unknown as { game: Game }).game = this;
@@ -948,6 +962,8 @@ export class Game {
     }
     this.assignHomes();
     this.assignJobs();
+    this.monumentEra = null;
+    this.syncEraMonument(this.simulation.snapshot.era, false);
     this.setDirective(this.directive);
     this.refreshHud();
     this.setHint(`Loaded saved world at Year ${yearFromDays(this.simDays)} (${this.people.length} residents).`);
@@ -3423,8 +3439,37 @@ export class Game {
     } else if (!alien && this.lastAlienPhase !== null) {
       this.lastAlienPhase = null;
     }
+    this.syncEraMonument(snapshot.era, !this.batchUpdating);
     this.trackNewTechniques(snapshot.innovations.techniques, "player");
     if (yearFromDays(snapshot.elapsedDays) > this.lastChronicleCheckpointYear) this.captureChronicleCheckpoint(snapshot);
+  }
+
+  private syncEraMonument(era: EvolutionEra, announce = true): void {
+    if (this.monumentEra === era && this.eraMonument) return;
+    const prevEra = this.monumentEra;
+    const home = this.settlementHome("player") ?? this.tiles.get(hexKey(0, 0));
+    if (!home) return;
+    // Place the landmark on an open adjacent tile near the settlement heart so it stays proud and unobstructed.
+    const anchor = hexNeighbors(home.q, home.r)
+      .map((coord) => this.tiles.get(hexKey(coord.q, coord.r)))
+      .find((tile): tile is Tile => Boolean(tile && tile.buildable && !tile.building)) ?? home;
+    if (this.eraMonument) {
+      this.monumentGroup.remove(this.eraMonument);
+      disposeEraMonument(this.eraMonument);
+    }
+    const monument = makeEraMonument(era);
+    const pos = this.tileTop(anchor);
+    monument.position.set(pos.x, pos.y, pos.z);
+    this.monumentTarget.copy(pos);
+    this.monumentGroup.add(monument);
+    this.eraMonument = monument;
+    this.monumentEra = era;
+    if (announce && prevEra && prevEra !== era) {
+      const info = ERA_MONUMENT_TITLES[era];
+      this.ambience.playMilestone();
+      this.hud.showBanner(`New Era: ${era} — ${info.name} rises`, "triumph");
+      this.setHint(`The civilization enters the ${era} era. ${info.name} now stands at the settlement heart.`);
+    }
   }
 
   private trackNewTechniques(techniques: readonly string[], regionId: string): void {
@@ -4637,6 +4682,10 @@ export class Game {
     if (this.selectionRing.visible) {
       const pulse = 1 + Math.sin(time * 3.4) * 0.04;
       this.selectionRing.scale.set(pulse, 1, pulse);
+    }
+    this.monumentGroup.visible = this.tileGroup.visible;
+    if (this.eraMonument && this.monumentGroup.visible) {
+      updateEraMonument(this.eraMonument, time);
     }
     this.ambience.update(time, this.weather, this.spacecraftMode);
     this.tuneQuality(dt);

@@ -739,3 +739,84 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .activity-feed::-webkit-scrollbar-thumb:hover {
   background: rgba(124, 224, 194, 0.5);
 }
+
+/* Era Recap & Landmark Banner */
+.monument-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.monument-name {
+  display: block;
+  font: 700 15px/1.2 "Iowan Old Style", Palatino, serif;
+  color: var(--ink);
+}
+.monument-sub {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.visit-monument {
+  appearance: none;
+  border: 1px solid rgba(124, 224, 194, 0.55);
+  background: rgba(124, 224, 194, 0.16);
+  color: #dcfff2;
+  border-radius: 999px;
+  padding: 6px 12px;
+  cursor: pointer;
+  font: 700 10px/1 "Segoe UI", sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.visit-monument:hover { background: var(--accent); color: #072017; }
+.era-journey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 10px;
+}
+.era-node {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #748a84;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.era-node.is-reached {
+  background: rgba(124, 224, 194, 0.14);
+  color: #b7ebd9;
+  border-color: rgba(124, 224, 194, 0.3);
+}
+.era-node.is-current {
+  background: var(--accent);
+  color: #072017;
+  border-color: var(--accent);
+}
+.epoch-list { display: grid; gap: 7px; }
+.epoch-card {
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 9px;
+  padding: 8px 9px;
+}
+.epoch-card.is-current { border-color: rgba(124, 224, 194, 0.42); }
+.epoch-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.epoch-head strong { font-size: 12px; color: var(--ink); }
+.epoch-head span { font-size: 10px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.epoch-meta { font-size: 10px; color: var(--muted); margin-top: 3px; text-transform: capitalize; }
+.epoch-highlights {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 6px 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  display: grid;
+  gap: 3px;
+  font-size: 10px;
+  color: #b6c8c1;
+}

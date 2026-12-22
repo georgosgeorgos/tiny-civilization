@@ -1,7 +1,9 @@
 import type { ChronicleEvent, ChronicleEventKind, ExperimentCheckpoint } from "./simulation/manifest.ts";
 import type { SimulationSnapshot } from "./simulation/types.ts";
+import type { EvolutionEra } from "./simulation/evolution.ts";
 import type { Demographics } from "./population.ts";
 import type { Society } from "./game-types";
+import { ERA_MONUMENT_TITLES, EVOLUTION_ERAS } from "./era-monuments";
 
 export type NeighborSummary = {
   id: string;
@@ -37,7 +39,7 @@ export type TileInspection = {
   resident: string | null;
 };
 
-type PanelTab = "trends" | "society" | "chronicle";
+type PanelTab = "trends" | "society" | "eras" | "chronicle";
 type ChronicleFilter = "all" | "milestone" | "trade" | "culture" | "construction" | "weather" | "collapse";
 
 type SparkSeries = {
@@ -136,9 +138,11 @@ export class ObserverPanel {
   private open = false;
   private lastData: ObserverPanelData | null = null;
   private onFocusSociety?: (societyId: string) => void;
+  private onFocusMonument?: () => void;
 
-  constructor(callbacks?: { onFocusSociety?: (societyId: string) => void }) {
+  constructor(callbacks?: { onFocusSociety?: (societyId: string) => void; onFocusMonument?: () => void }) {
     this.onFocusSociety = callbacks?.onFocusSociety;
+    this.onFocusMonument = callbacks?.onFocusMonument;
     this.toggleBtn?.addEventListener("click", () => this.toggle());
     document.querySelector<HTMLButtonElement>("#close-trends")?.addEventListener("click", () => this.setOpen(false));
     document.querySelector<HTMLButtonElement>("#close-inspector")?.addEventListener("click", () => this.hideInspection());
@@ -156,10 +160,12 @@ export class ObserverPanel {
       });
     });
     this.body?.addEventListener("click", (event) => {
-      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-focus-society], [data-chronicle-filter]");
+      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-focus-society], [data-chronicle-filter], [data-focus-monument]");
       if (!target) return;
       if (target.dataset.focusSociety) {
         this.onFocusSociety?.(target.dataset.focusSociety);
+      } else if (target.dataset.focusMonument !== undefined) {
+        this.onFocusMonument?.();
       } else if (target.dataset.chronicleFilter) {
         this.filter = target.dataset.chronicleFilter as ChronicleFilter;
         this.render();
@@ -217,6 +223,7 @@ export class ObserverPanel {
     if (!this.body || !this.lastData) return;
     if (this.tab === "trends") this.renderTrends(this.lastData);
     else if (this.tab === "society") this.renderSociety(this.lastData);
+    else if (this.tab === "eras") this.renderEras(this.lastData);
     else this.renderChronicle(this.lastData);
   }
 
@@ -369,6 +376,98 @@ export class ObserverPanel {
       <div class="panel-card">
         <div class="panel-card-title">Neighboring Societies (${data.neighbors.length}) · click to visit</div>
         <div class="neighbor-list">${neighborRows}</div>
+      </div>
+    `;
+  }
+
+  private renderEras(data: ObserverPanelData): void {
+    if (!this.body) return;
+    const currentEra = data.snapshot.era;
+    const monument = ERA_MONUMENT_TITLES[currentEra];
+
+    // Build chronological epoch spans from recorded checkpoints + current snapshot.
+    type EpochRecap = {
+      era: EvolutionEra;
+      startYear: number;
+      endYear: number;
+      peakPop: number;
+      peakKnowledge: number;
+      practice: string;
+    };
+    const epochs: EpochRecap[] = [];
+    const reached = new Set<EvolutionEra>([currentEra]);
+    const timeline = data.checkpoints.length > 0
+      ? data.checkpoints
+      : [{ year: data.year, snapshot: data.snapshot }];
+
+    for (const cp of timeline) {
+      const era = cp.snapshot.era;
+      reached.add(era);
+      const pop = cp.snapshot.demographics.children + cp.snapshot.demographics.adults + cp.snapshot.demographics.elders;
+      const last = epochs[epochs.length - 1];
+      if (!last || last.era !== era) {
+        epochs.push({
+          era,
+          startYear: cp.year,
+          endYear: cp.year,
+          peakPop: pop,
+          peakKnowledge: cp.snapshot.knowledge,
+          practice: cp.snapshot.culture.practices.at(-1)?.name ?? "founding custom",
+        });
+      } else {
+        last.endYear = cp.year;
+        if (pop > last.peakPop) last.peakPop = pop;
+        if (cp.snapshot.knowledge > last.peakKnowledge) last.peakKnowledge = cp.snapshot.knowledge;
+        const latestPractice = cp.snapshot.culture.practices.at(-1)?.name;
+        if (latestPractice) last.practice = latestPractice;
+      }
+    }
+
+    const journeyStrip = EVOLUTION_ERAS.map((era) => {
+      const isCurrent = era === currentEra;
+      const isReached = reached.has(era);
+      const cls = isCurrent ? "era-node is-current" : isReached ? "era-node is-reached" : "era-node";
+      return `<span class="${cls}">${esc(era)}</span>`;
+    }).join("");
+
+    const epochCards = epochs
+      .slice()
+      .reverse()
+      .map((ep) => {
+        const info = ERA_MONUMENT_TITLES[ep.era];
+        const highlights = data.events
+          .filter((e) => e.year >= ep.startYear && e.year <= Math.max(ep.endYear, ep.startYear + 1) && (e.kind === "milestone" || e.kind === "founding" || e.kind === "collapse" || e.kind === "culture"))
+          .slice(-2)
+          .map((e) => `<li><span class="feed-time">Y${e.year}</span> ${esc(e.message)}</li>`)
+          .join("");
+        return `
+          <div class="epoch-card ${ep.era === currentEra ? "is-current" : ""}">
+            <div class="epoch-head">
+              <strong>${esc(ep.era)} · ${esc(info.name)}</strong>
+              <span>Y${ep.startYear}${ep.endYear > ep.startYear ? `–Y${ep.endYear}` : ""}</span>
+            </div>
+            <div class="epoch-meta">Peak ${ep.peakPop} people · Knowledge ${Math.round(ep.peakKnowledge)} · ${esc(ep.practice)}</div>
+            ${highlights ? `<ul class="epoch-highlights">${highlights}</ul>` : ""}
+          </div>
+        `;
+      })
+      .join("");
+
+    this.body.innerHTML = `
+      <div class="panel-card">
+        <div class="monument-banner">
+          <div>
+            <div class="panel-card-title">Current Era Landmark</div>
+            <strong class="monument-name">${esc(monument.name)}</strong>
+            <div class="monument-sub">${esc(monument.subtitle)}</div>
+          </div>
+          <button type="button" class="visit-monument" data-focus-monument="true">Visit</button>
+        </div>
+        <div class="era-journey">${journeyStrip}</div>
+      </div>
+      <div class="panel-card">
+        <div class="panel-card-title">Civilization Epochs (${epochs.length})</div>
+        <div class="epoch-list">${epochCards}</div>
       </div>
     `;
   }
