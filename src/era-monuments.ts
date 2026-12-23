@@ -1,25 +1,6 @@
 import * as THREE from "three";
 import type { EvolutionEra } from "./simulation/evolution.ts";
-
-export const EVOLUTION_ERAS: readonly EvolutionEra[] = [
-  "Camp",
-  "Agrarian",
-  "Maritime",
-  "Civic",
-  "Industrial",
-  "Adaptive",
-  "Orbital",
-] as const;
-
-export const ERA_MONUMENT_TITLES: Record<EvolutionEra, { name: string; subtitle: string }> = {
-  Camp: { name: "Hearth Circle", subtitle: "River stones and the first communal fire" },
-  Agrarian: { name: "Harvest Monolith", subtitle: "Carved solstice stones and grain finial" },
-  Maritime: { name: "Harbor Beacon", subtitle: "Tiered coastal lighthouse guiding sea routes" },
-  Civic: { name: "Civic Agora", subtitle: "Colonnaded rotunda of council and law" },
-  Industrial: { name: "Foundry Spire", subtitle: "Iron clocktower and furnace arch" },
-  Adaptive: { name: "Biosphere Pavilion", subtitle: "Terraced living spire of glass and canopy" },
-  Orbital: { name: "Starlight Tether", subtitle: "Crystalline mast crowned by an orbital halo" },
-};
+export { ERA_MONUMENT_TITLES, EVOLUTION_ERAS } from "./era-progress.ts";
 
 /** Build a distinct low-poly 3D landmark sculpture representing the civilization's current era. */
 export function makeEraMonument(era: EvolutionEra): THREE.Group {

@@ -48,21 +48,21 @@
       </aside>
       <aside id="trends-drawer" class="hud trends-drawer" aria-hidden="true" aria-label="Trends, Society and Chronicle">
         <div class="trends-head">
-          <div class="trends-tabs" role="tablist">
-            <button type="button" role="tab" aria-selected="true" class="active" data-panel-tab="trends">Trends</button>
-            <button type="button" role="tab" aria-selected="false" data-panel-tab="society">Society</button>
-            <button type="button" role="tab" aria-selected="false" data-panel-tab="eras">Eras</button>
-            <button type="button" role="tab" aria-selected="false" data-panel-tab="chronicle">Chronicle</button>
+          <div class="trends-tabs" role="tablist" aria-label="Observer sections">
+            <button type="button" id="tab-trends" role="tab" aria-selected="true" aria-controls="trends-body" class="active" data-panel-tab="trends">Trends</button>
+            <button type="button" id="tab-society" role="tab" aria-selected="false" aria-controls="trends-body" tabindex="-1" data-panel-tab="society">Society</button>
+            <button type="button" id="tab-eras" role="tab" aria-selected="false" aria-controls="trends-body" tabindex="-1" data-panel-tab="eras">Eras</button>
+            <button type="button" id="tab-chronicle" role="tab" aria-selected="false" aria-controls="trends-body" tabindex="-1" data-panel-tab="chronicle">Chronicle</button>
           </div>
           <button type="button" id="close-trends" class="icon-close" aria-label="Close panel">×</button>
         </div>
-        <div id="trends-body" class="trends-body"></div>
+        <div id="trends-body" class="trends-body" role="tabpanel" aria-labelledby="tab-trends"></div>
       </aside>
-      <section id="tile-inspector" class="hud tile-inspector" aria-live="polite">
+      <section id="tile-inspector" class="hud tile-inspector" aria-label="Tile inspector" aria-hidden="true">
         <button type="button" id="close-inspector" class="icon-close" aria-label="Close inspector">×</button>
         <div id="tile-inspector-body"></div>
       </section>
-      <section id="dilemma-card" class="hud dilemma-card" aria-live="polite" aria-hidden="true">
+      <section id="dilemma-card" class="hud dilemma-card" role="dialog" aria-labelledby="dilemma-title" aria-hidden="true">
         <div class="dilemma-head">
           <span id="dilemma-eyebrow" class="dilemma-eyebrow">Council Dilemma</span>
           <span id="dilemma-timer-text" class="dilemma-timer-text">Council decides in 18s</span>

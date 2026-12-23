@@ -145,33 +145,54 @@ export class ObserverPanel {
   private onFocusSociety?: (societyId: string) => void;
   private onFocusMonument?: () => void;
   private onFocusCitizen?: (personId: string) => void;
+  private onDownloadSaga?: (data: ObserverPanelData) => void;
 
   constructor(callbacks?: {
     onFocusSociety?: (societyId: string) => void;
     onFocusMonument?: () => void;
     onFocusCitizen?: (personId: string) => void;
+    onDownloadSaga?: (data: ObserverPanelData) => void;
   }) {
     this.onFocusSociety = callbacks?.onFocusSociety;
     this.onFocusMonument = callbacks?.onFocusMonument;
     this.onFocusCitizen = callbacks?.onFocusCitizen;
+    this.onDownloadSaga = callbacks?.onDownloadSaga;
     this.toggleBtn?.addEventListener("click", () => this.toggle());
     document.querySelector<HTMLButtonElement>("#close-trends")?.addEventListener("click", () => this.setOpen(false));
     document.querySelector<HTMLButtonElement>("#close-inspector")?.addEventListener("click", () => this.hideInspection());
-    this.drawer?.querySelectorAll<HTMLButtonElement>("[data-panel-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const next = btn.dataset.panelTab as PanelTab | undefined;
-        if (!next) return;
-        this.tab = next;
-        this.drawer?.querySelectorAll<HTMLButtonElement>("[data-panel-tab]").forEach((other) => {
-          const active = other === btn;
-          other.classList.toggle("active", active);
-          other.setAttribute("aria-selected", String(active));
-        });
-        this.render();
+    const tabs = [...(this.drawer?.querySelectorAll<HTMLButtonElement>("[data-panel-tab]") ?? [])];
+    const activateTab = (btn: HTMLButtonElement) => {
+      const next = btn.dataset.panelTab as PanelTab | undefined;
+      if (!next) return;
+      this.tab = next;
+      tabs.forEach((other) => {
+        const active = other === btn;
+        other.classList.toggle("active", active);
+        other.setAttribute("aria-selected", String(active));
+        other.tabIndex = active ? 0 : -1;
+      });
+      if (btn.id) this.body?.setAttribute("aria-labelledby", btn.id);
+      this.render();
+    };
+    tabs.forEach((btn, idx) => {
+      btn.addEventListener("click", () => activateTab(btn));
+      btn.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") return;
+        event.preventDefault();
+        const nextIdx =
+          event.key === "ArrowRight" ? (idx + 1) % tabs.length
+          : event.key === "ArrowLeft" ? (idx - 1 + tabs.length) % tabs.length
+          : event.key === "Home" ? 0
+          : tabs.length - 1;
+        const target = tabs[nextIdx];
+        if (target) {
+          activateTab(target);
+          target.focus();
+        }
       });
     });
     this.body?.addEventListener("click", (event) => {
-      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-focus-society], [data-chronicle-filter], [data-focus-monument], [data-focus-citizen]");
+      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-focus-society], [data-chronicle-filter], [data-focus-monument], [data-focus-citizen], [data-download-saga]");
       if (!target) return;
       if (target.dataset.focusSociety) {
         this.onFocusSociety?.(target.dataset.focusSociety);
@@ -179,6 +200,8 @@ export class ObserverPanel {
         this.onFocusCitizen?.(target.dataset.focusCitizen);
       } else if (target.dataset.focusMonument !== undefined) {
         this.onFocusMonument?.();
+      } else if (target.dataset.downloadSaga !== undefined) {
+        if (this.lastData) this.onDownloadSaga?.(this.lastData);
       } else if (target.dataset.chronicleFilter) {
         this.filter = target.dataset.chronicleFilter as ChronicleFilter;
         this.render();
@@ -226,10 +249,12 @@ export class ObserverPanel {
     }
     this.inspectorBody.innerHTML = rows.join("");
     this.inspector.classList.add("is-open");
+    this.inspector.setAttribute("aria-hidden", "false");
   }
 
   hideInspection(): void {
     this.inspector?.classList.remove("is-open");
+    this.inspector?.setAttribute("aria-hidden", "true");
   }
 
   private render(): void {
@@ -276,7 +301,7 @@ export class ObserverPanel {
     this.body.innerHTML = `
       <div class="panel-card">
         <div class="panel-card-title">Generations · ${data.demographics.children + data.demographics.adults + data.demographics.elders} / ${data.housing} housing</div>
-        <div class="demo-bar" title="Children ${data.demographics.children}, Working Adults ${data.demographics.adults}, Elders ${data.demographics.elders}">
+        <div class="demo-bar" role="img" aria-label="Generations: ${data.demographics.children} children, ${data.demographics.adults} working adults, ${data.demographics.elders} elders" title="Children ${data.demographics.children}, Working Adults ${data.demographics.adults}, Elders ${data.demographics.elders}">
           <span class="demo-c" style="width:${pctC.toFixed(1)}%"></span>
           <span class="demo-a" style="width:${pctA.toFixed(1)}%"></span>
           <span class="demo-e" style="width:${pctE.toFixed(1)}%"></span>
@@ -526,14 +551,17 @@ export class ObserverPanel {
     const filtered = data.events.filter((e) => matches(e.kind)).slice(-120).reverse();
 
     const chips = filters
-      .map((f) => `<button type="button" class="filter-chip ${this.filter === f.id ? "active" : ""}" data-chronicle-filter="${f.id}">${f.label}</button>`)
+      .map((f) => `<button type="button" class="filter-chip ${this.filter === f.id ? "active" : ""}" aria-pressed="${this.filter === f.id}" data-chronicle-filter="${f.id}">${f.label}</button>`)
       .join("");
     const items = filtered.length > 0
       ? filtered.map((e) => `<li class="feed-${e.kind}"><span class="feed-time">Y${e.year}</span> ${esc(e.message)}</li>`).join("")
       : `<li class="muted-note">No recorded events in this category yet.</li>`;
 
     this.body.innerHTML = `
-      <div class="filter-bar">${chips}</div>
+      <div class="chronicle-toolbar">
+        <div class="filter-bar">${chips}</div>
+        <button type="button" class="visit-monument" data-download-saga="true" title="Download full Markdown history booklet">Download Saga (.md)</button>
+      </div>
       <ol class="chronicle-list">${items}</ol>
     `;
   }

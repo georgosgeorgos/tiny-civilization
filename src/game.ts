@@ -75,6 +75,7 @@ import { nextQuality, parseQuality, QUALITY_PROFILES, QUALITY_STORAGE_KEY, type 
 import { animateTradeBoat, makeTradeBoat } from "./trade-ships";
 import { AutoTourController, type TourStop } from "./tour";
 import { computeEraProgress, stepSimulationSpeed } from "./era-progress";
+import { downloadSagaMarkdown } from "./saga-export";
 import { exchangeRegions, type NetworkConnection, type NetworkRegion } from "./simulation/network.ts";
 import { forkCulture, shouldSocietyCollapse, shouldSocietyFragment } from "./simulation/lineage.ts";
 import { generatePersonName } from "./simulation/culture.ts";
@@ -329,6 +330,13 @@ export class Game {
         this.frameObserver(person.mesh.position.clone(), 20);
         const notable = this.notables.findById(personId);
         this.setHint(notable ? `Following ${notable.name}, ${notable.title} (age ${notable.age}).` : `Following ${person.name}.`);
+      },
+      onDownloadSaga: (panelData) => {
+        downloadSagaMarkdown(panelData, {
+          seed: this.manifest.config.seed,
+          originTitle: this.originProfile.title,
+        });
+        this.setHint(`Downloaded Saga booklet for Year ${panelData.year} (Seed #${this.manifest.config.seed}).`);
       },
     });
     this.gameRandom = new SeededRandom(config.seed ^ 0x47414d45);
