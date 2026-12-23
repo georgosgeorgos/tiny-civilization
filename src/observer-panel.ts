@@ -64,7 +64,19 @@ function esc(text: string): string {
     .replaceAll('"', "&quot;");
 }
 
-function renderSparklineSvg(series: SparkSeries[], years: number[], ariaLabel: string, fixedMax?: number): string {
+type SparkMarker = {
+  year: number;
+  color: string;
+  label: string;
+};
+
+function renderSparklineSvg(
+  series: SparkSeries[],
+  years: number[],
+  ariaLabel: string,
+  fixedMax?: number,
+  markers?: readonly SparkMarker[],
+): string {
   const width = 320;
   const height = 84;
   const padX = 6;
@@ -108,6 +120,16 @@ function renderSparklineSvg(series: SparkSeries[], years: number[], ariaLabel: s
 
   const startYear = years[0] ?? 1;
   const endYear = years[years.length - 1] ?? startYear;
+  const yearSpan = Math.max(1, endYear - startYear);
+  const markerSvg = (markers ?? [])
+    .filter((m) => m.year >= startYear && m.year <= endYear)
+    .slice(-10)
+    .map((m) => {
+      const x = count === 1 ? padX + innerW / 2 : padX + ((m.year - startYear) / yearSpan) * innerW;
+      const xf = x.toFixed(1);
+      return `<g class="trend-marker"><line x1="${xf}" y1="${padY}" x2="${xf}" y2="${padY + innerH}" stroke="${m.color}" stroke-width="1" stroke-dasharray="2 2" opacity="0.55" /><circle cx="${xf}" cy="${padY + 3}" r="2.6" fill="${m.color}"><title>Y${m.year}: ${esc(m.label)}</title></circle></g>`;
+    })
+    .join("");
   const legend = series
     .map((s) => {
       const latest = s.values[s.values.length - 1] ?? 0;
@@ -120,6 +142,7 @@ function renderSparklineSvg(series: SparkSeries[], years: number[], ariaLabel: s
     <div class="trend-legend">${legend}</div>
     <svg class="trend-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${esc(ariaLabel)}">
       ${gridLines}
+      ${markerSvg}
       ${paths}
     </svg>
     <div class="trend-axis"><span>Y${startYear}</span><span>${count} pts</span><span>Y${endYear}</span></div>
@@ -336,6 +359,15 @@ export class ObserverPanel {
     const pctA = (data.demographics.adults / totalPop) * 100;
     const pctE = (data.demographics.elders / totalPop) * 100;
 
+    const turningPoints: SparkMarker[] = data.events
+      .filter((e) => e.kind === "milestone" || e.kind === "collapse" || e.kind === "renewal" || e.kind === "culture" || /wildfire|dilemma|decree|comet|eclipse|era/i.test(e.message))
+      .slice(-12)
+      .map((e) => ({
+        year: e.year,
+        color: e.kind === "collapse" ? "#ff8c7a" : e.kind === "culture" ? "#c4b4e8" : e.kind === "weather" ? "#f0a060" : "#f0d080",
+        label: e.message,
+      }));
+
     this.body.innerHTML = `
       <div class="panel-card">
         <div class="panel-card-title">Generations · ${data.demographics.children + data.demographics.adults + data.demographics.elders} / ${data.housing} housing</div>
@@ -351,20 +383,20 @@ export class ObserverPanel {
         </div>
       </div>
       <div class="panel-card">
-        <div class="panel-card-title">Population & Carrying Capacity</div>
-        ${renderSparklineSvg(popSeries, years, "Population and carrying capacity over time")}
+        <div class="panel-card-title">Population & Carrying Capacity${turningPoints.length > 0 ? " · hover dots for turning points" : ""}</div>
+        ${renderSparklineSvg(popSeries, years, "Population and carrying capacity over time", undefined, turningPoints)}
       </div>
       <div class="panel-card">
         <div class="panel-card-title">Economy & Stockpiles</div>
-        ${renderSparklineSvg(storeSeries, years, "Economy and resource stockpiles over time")}
+        ${renderSparklineSvg(storeSeries, years, "Economy and resource stockpiles over time", undefined, turningPoints)}
       </div>
       <div class="panel-card">
         <div class="panel-card-title">Living Land & Disease (%)</div>
-        ${renderSparklineSvg(ecoSeries, years, "Ecology and disease percentages over time", 100)}
+        ${renderSparklineSvg(ecoSeries, years, "Ecology and disease percentages over time", 100, turningPoints)}
       </div>
       <div class="panel-card">
         <div class="panel-card-title">Health, Stability & Biocultural Diversity (%)</div>
-        ${renderSparklineSvg(mindSeries, years, "Health, stability, and biocultural diversity over time", 100)}
+        ${renderSparklineSvg(mindSeries, years, "Health, stability, and biocultural diversity over time", 100, turningPoints)}
       </div>
     `;
   }
@@ -431,6 +463,7 @@ export class ObserverPanel {
             <button type="button" class="notable-row" data-focus-citizen="${esc(n.id)}">
               <div class="notable-head"><strong>${esc(n.name)}${n.house ? ` <em class="house-tag">${esc(n.house)}${(n.generation ?? 1) > 1 ? ` · Gen ${n.generation}` : ""}</em>` : ""}</strong><span>${esc(n.title)} · age ${n.age}</span></div>
               <div class="notable-story">${esc(n.story)}</div>
+              ${n.ethos ? `<div class="notable-ethos"><span>Coop ${n.ethos.cooperation}%</span><span>Reserve ${n.ethos.reserve}%</span><span>Steward ${n.ethos.stewardship}%</span></div>` : ""}
             </button>
           `)
           .join("")

@@ -96,7 +96,7 @@ import type { HistoryLayer, HistoryMark, TerritorialClaim } from "./world-state"
 import { createSpacecraftSystem, type SpacecraftSystem } from "./spacecraft";
 import { createSubatomicSystem, type SubatomicSystem } from "./subatomic";
 import { originProfile, type OriginProfile } from "./origins";
-import { advanceWar, computeStrength, createWar, type WarState } from "./simulation/warfare.ts";
+import { advanceWar, computeStrength, computeWarStakes, createWar, type WarState } from "./simulation/warfare.ts";
 import { SeededRandom } from "./simulation/random.ts";
 import { applyLocustDamage, resolveCatastropheDamage, rollCatastrophe } from "./catastrophes";
 import { AmbienceEngine } from "./ambience";
@@ -3093,24 +3093,42 @@ export class Game {
         society.culture.practices.push(gp);
       }
     };
+    const aggStores = { gold: aggSociety ? aggSociety.gold : this.gold, food: aggSociety ? aggSociety.food : this.food };
+    const defStores = { gold: defSociety ? defSociety.gold : this.gold, food: defSociety ? defSociety.food : this.food };
+    const stakes = computeWarStakes(war.outcome, aggStores, defStores);
+
     if (war.outcome === "victory") {
+      const goldTransfer = Math.max(0, stakes.goldTransfer);
+      const foodTransfer = Math.max(0, stakes.foodTransfer);
       if (defSociety) {
         this.splitContestedTerritory(defSociety);
-        const tribute = Math.min(defSociety.gold, 8);
-        defSociety.gold -= tribute;
-        if (aggSociety) aggSociety.gold += tribute; else this.gold += tribute;
+        defSociety.gold = Math.max(0, defSociety.gold - goldTransfer);
+        defSociety.food = Math.max(0, defSociety.food - foodTransfer);
         addPractice(defSociety, "war-resilience");
+      } else {
+        this.gold = Math.max(0, this.gold - goldTransfer);
+        this.food = Math.max(0, this.food - foodTransfer);
       }
-      this.setHint(`${aggSociety?.name ?? "Your settlement"} prevails; territory shifts and tribute is paid.`);
+      if (aggSociety) {
+        aggSociety.gold += goldTransfer;
+        aggSociety.food += foodTransfer;
+      } else {
+        this.gold += goldTransfer;
+        this.food += foodTransfer;
+      }
+      this.setHint(`${aggSociety?.name ?? "Your settlement"} prevails; ${stakes.summary}`);
     } else if (war.outcome === "defeat") {
+      const reparations = Math.max(0, -stakes.goldTransfer);
       if (aggSociety) {
         this.splitContestedTerritory(aggSociety);
-        const tribute = Math.min(aggSociety.gold, 8);
-        aggSociety.gold -= tribute;
-        if (defSociety) defSociety.gold += tribute; else this.gold += tribute;
+        aggSociety.gold = Math.max(0, aggSociety.gold - reparations);
         addPractice(aggSociety, "war-resilience");
+      } else {
+        this.gold = Math.max(0, this.gold - reparations);
       }
-      this.setHint(`${defSociety?.name ?? "Your settlement"} prevails; the aggressor retreats and pays tribute.`);
+      if (defSociety) defSociety.gold += reparations;
+      else this.gold += reparations;
+      this.setHint(`${defSociety?.name ?? "Your settlement"} prevails; ${stakes.summary}`);
     } else if (war.outcome === "negotiated-peace") {
       if (aggSociety) {
         this.splitContestedTerritory(aggSociety);
@@ -3123,7 +3141,7 @@ export class Game {
       }
       addPractice(aggSociety, "peace-charter");
       addPractice(defSociety, "peace-charter");
-      this.setHint(`${aggSociety?.name ?? "Your settlement"} and ${defSociety?.name ?? "your settlement"} negotiate a peace charter.`);
+      this.setHint(`${aggSociety?.name ?? "Your settlement"} and ${defSociety?.name ?? "your settlement"} negotiate a peace charter. ${stakes.summary}`);
     } else {
       if (aggSociety) aggSociety.mood = Math.max(0, aggSociety.mood - 5);
       if (defSociety) defSociety.mood = Math.max(0, defSociety.mood - 5);

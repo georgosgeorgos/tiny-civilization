@@ -234,8 +234,15 @@ export class CellularEcology {
         const forestLogistic = curForest * (1 - curForest) * 4;
         const fishLogistic = curFish * (1 - curFish) * 4;
         const waterLogistic = curWater * (1 - curWater) * 4;
-        soilNext[i] = clamp(curSoil + dt * ((0.022 * nForest + 0.012 * suitability + stewardship * 0.012 + pSoil) * soilLogistic + Math.max(0, 0.8 - curSoil) * 0.045 - farmPressure * (0.32 + suitability) - disaster * (1 - resilience * 0.28) - localSettlement * 0.018));
-        forestNext[i] = clamp(curForest + dt * ((0.03 * curSoil * (1 - localSettlement) + 0.04 * (nForest - curForest) + stewardship * 0.009 + pForest) * forestLogistic + (use === 0 ? 0.006 * (1 - curForest) : 0) - woodPressure * 0.8 - (disruption === "wildfire" ? 0.24 * (1 - resilience * 0.3) : 0)));
+        // Endogenous wildfire: dense dry forest fuel during drought sparks burns that clear canopy and pulse nutrient ash.
+        const endogenousFire = drought > 0.42 && curForest > 0.65
+          ? (curForest - 0.65) * (drought - 0.42) * 0.45 * (1 - resilience * 0.3)
+          : 0;
+        // Ecological tipping point: severely degraded cells recover slowly unless aided by healthy neighbors or stewardship.
+        const soilAllee = curSoil < 0.14 && nForest < 0.25 && pSoil <= 0 ? 0.45 : 1;
+        const forestAllee = curForest < 0.12 && nForest < 0.25 && pForest <= 0 ? 0.45 : 1;
+        soilNext[i] = clamp(curSoil + dt * ((0.022 * nForest + 0.012 * suitability + stewardship * 0.012 + pSoil) * soilLogistic * soilAllee + Math.max(0, 0.8 - curSoil) * 0.045 * soilAllee + endogenousFire * 0.38 - farmPressure * (0.32 + suitability) - disaster * (1 - resilience * 0.28) - localSettlement * 0.018));
+        forestNext[i] = clamp(curForest + dt * ((0.03 * curSoil * (1 - localSettlement) + 0.04 * (nForest - curForest) + stewardship * 0.009 + pForest) * forestLogistic * forestAllee + (use === 0 ? 0.006 * (1 - curForest) * forestAllee : 0) - endogenousFire - woodPressure * 0.8 - (disruption === "wildfire" ? 0.24 * (1 - resilience * 0.3) : 0)));
         const fishPractice = pFish * (coast ? 1 : 0.5);
         // Farm & mine runoff gently stresses coastal fisheries; forest canopy retains watershed moisture.
         const runoff = (farmPressure * 0.035 + minePressure * 0.06) * coast;

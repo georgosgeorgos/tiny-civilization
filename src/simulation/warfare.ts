@@ -80,3 +80,47 @@ export function advanceWar(
   next.resolved = true;
   return next;
 }
+
+export type WarStakes = {
+  /** Positive = defender pays aggressor; negative = aggressor pays defender. */
+  goldTransfer: number;
+  foodTransfer: number;
+  summary: string;
+};
+
+/** Translate war outcomes into concrete material stakes (tribute, reparations, or customs peace). */
+export function computeWarStakes(
+  outcome: WarOutcome | null,
+  aggressorStores: { gold: number; food: number },
+  defenderStores: { gold: number; food: number },
+): WarStakes {
+  if (outcome === "victory") {
+    const goldTransfer = Math.round(defenderStores.gold * 0.18);
+    const foodTransfer = Math.round(defenderStores.food * 0.12);
+    return {
+      goldTransfer,
+      foodTransfer,
+      summary: `Tribute exacted (${goldTransfer} gold, ${foodTransfer} food).`,
+    };
+  }
+  if (outcome === "defeat") {
+    const reparations = Math.round(aggressorStores.gold * 0.15);
+    return {
+      goldTransfer: -reparations,
+      foodTransfer: 0,
+      summary: `Reparations paid (${reparations} gold).`,
+    };
+  }
+  if (outcome === "negotiated-peace") {
+    return {
+      goldTransfer: 0,
+      foodTransfer: 0,
+      summary: "Border customs and trade corridors reopened.",
+    };
+  }
+  return {
+    goldTransfer: 0,
+    foodTransfer: 0,
+    summary: "Both sides withdraw in exhaustion.",
+  };
+}

@@ -22,6 +22,7 @@ export type NotableCitizen = {
   passedYear?: number;
   house?: string;
   generation?: number;
+  ethos?: { cooperation: number; reserve: number; stewardship: number };
 };
 
 export function titleForCitizen(person: NotableCandidate): string {
@@ -108,6 +109,11 @@ export class NotableRegistry {
         record.techniques = [...current.knowledgeCarrier];
         record.house = house;
         record.generation = generation;
+        record.ethos = {
+          cooperation: Math.round(current.strategy.cooperation * 100),
+          reserve: Math.round(current.strategy.reserve * 100),
+          stewardship: Math.round(current.strategy.stewardship * 100),
+        };
         record.story = storyForCitizen(current, record.title, era, house, generation);
       }
     }
@@ -137,6 +143,11 @@ export class NotableRegistry {
           living: true,
           house,
           generation,
+          ethos: {
+            cooperation: Math.round(candidate.strategy.cooperation * 100),
+            reserve: Math.round(candidate.strategy.reserve * 100),
+            stewardship: Math.round(candidate.strategy.stewardship * 100),
+          },
         };
         this.living.set(candidate.id, record);
         emerged.push(record);
