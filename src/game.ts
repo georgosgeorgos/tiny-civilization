@@ -1058,7 +1058,7 @@ export class Game {
     if (!sameWorld && typeof window !== "undefined") {
       try {
         window.sessionStorage.setItem(PENDING_LOAD_STORAGE_KEY, raw);
-        window.location.href = shareableUrlFromConfig(save.config, window.location.href);
+        window.history.replaceState(null, "", shareableUrlFromConfig(save.config, window.location.href));
         window.location.reload();
         return;
       } catch { /* fall back to in-place hydration if sessionStorage is unavailable */ }
@@ -1223,9 +1223,16 @@ export class Game {
     });
     this.canvas.addEventListener("pointerleave", () => { this.pointerDown = null; });
     window.addEventListener("keydown", (event) => {
-      if (this.isTyping() || document.querySelector("dialog[open]")) return;
+      if (this.isTyping()) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const openDialog = document.querySelector<HTMLDialogElement>("dialog[open]");
       const key = event.key;
+      if (openDialog) {
+        if (key === "?" && openDialog.id === "shortcuts-dialog" && !event.repeat) {
+          openDialog.close();
+        }
+        return;
+      }
       if (key.startsWith("Arrow") || key === "w" || key === "a" || key === "s" || key === "d" || key === "W" || key === "A" || key === "S" || key === "D") {
         this.navigationKeys.add(key.toLowerCase());
         this.observerMove = null;
@@ -1237,6 +1244,9 @@ export class Game {
       const action = matchKeybinding(key, event.code);
       if (!action) return;
       if (action === "pause") {
+        // Don't hijack Space when focus is on an interactive button, link, summary, or tab.
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active.matches("button, a[href], summary, [role='tab']")) return;
         event.preventDefault();
         if (this.speed > 0) {
           this.lastSavedSpeed = this.speed;

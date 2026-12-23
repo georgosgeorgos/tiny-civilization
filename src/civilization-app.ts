@@ -59,7 +59,7 @@ function refreshScenarioSummary(): void {
   if (summary) summary.textContent = `${choiceCopy.origin[String(data.get("origin"))] ?? "A new society"} ${choiceCopy.archetype[String(data.get("archetype"))] ?? "in an unknown place"}, ${choiceCopy.goal[String(data.get("goal"))] ?? "seeking a future."}`;
 }
 
-function selectChoice(button: HTMLButtonElement): void {
+function selectChoice(button: HTMLButtonElement, clearPresets = true): void {
   if (!form) return;
   const field = button.dataset.choice;
   const value = button.dataset.value;
@@ -72,6 +72,9 @@ function selectChoice(button: HTMLButtonElement): void {
     candidate.classList.toggle("is-selected", selected);
     candidate.setAttribute("aria-pressed", String(selected));
   });
+  if (clearPresets) {
+    form.querySelectorAll<HTMLButtonElement>("[data-preset]").forEach((p) => p.classList.remove("is-selected"));
+  }
   refreshScenarioSummary();
 }
 
@@ -88,7 +91,7 @@ form?.querySelectorAll<HTMLButtonElement>("[data-preset]").forEach((button) => {
     ];
     for (const [field, value] of pairs) {
       const choice = form.querySelector<HTMLButtonElement>(`[data-choice="${field}"][data-value="${value}"]`);
-      if (choice) selectChoice(choice);
+      if (choice) selectChoice(choice, false);
     }
     const setField = (name: string, value: string) => {
       const el = form.querySelector<HTMLSelectElement | HTMLInputElement>(`[name="${name}"]`);
@@ -126,6 +129,6 @@ form?.addEventListener("submit", (event) => {
     seed: String(parsedSeed),
   }).toString());
   const config = configFromPrompt(String(data.get("world-prompt")), base);
-  window.location.href = shareableUrlFromConfig(config, window.location.href);
+  window.history.replaceState(null, "", shareableUrlFromConfig(config, window.location.href));
   window.location.reload();
 });

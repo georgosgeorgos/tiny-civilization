@@ -19,6 +19,15 @@ test("simulateAlternateHistory forks portable checkpoints deterministically with
   const ecoBranch = simulateAlternateHistory(checkpoint, "stewardship", 20);
   const expBranch = simulateAlternateHistory(checkpoint, "expansion", 20);
   assert.ok(ecoBranch.alternate.soil >= expBranch.alternate.soil, "stewardship should preserve soil better than rapid expansion");
+
+  // Choosing "austerity" compares against the distinct balanced baseline (not zero-delta)
+  const austerityBranch = simulateAlternateHistory(checkpoint, "austerity", 20);
+  assert.notEqual(austerityBranch.alternate.gold, austerityBranch.baseline.gold);
+
+  // Spacecraft origin preserves Orbital era in both branches
+  const orbitalBranch = simulateAlternateHistory(checkpoint, "stewardship", 10, "spacecraft");
+  assert.equal(orbitalBranch.baseline.era, "Orbital");
+  assert.equal(orbitalBranch.alternate.era, "Orbital");
 });
 
 test("KEY_BINDINGS matchKeybinding and visibleShortcutsByGroup share one source of truth", () => {

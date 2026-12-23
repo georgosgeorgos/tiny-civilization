@@ -1,6 +1,7 @@
 import { SimulationEngine } from "./simulation/engine.ts";
 import type { EvolutionEra } from "./simulation/evolution.ts";
 import type { SimulationInputs, SimulationSnapshot } from "./simulation/types.ts";
+import type { Origin } from "./config.ts";
 import { emptyCounts } from "./ai.ts";
 
 export type WhatIfPolicyId = "stewardship" | "trade" | "expansion" | "austerity";
@@ -42,7 +43,7 @@ export type BranchComparison = {
   alternate: BranchOutcome;
 };
 
-function inputsForPolicy(snapshot: SimulationSnapshot, policy: WhatIfPolicyId): SimulationInputs {
+function inputsForPolicy(snapshot: SimulationSnapshot, policy: WhatIfPolicyId | "baseline", origin?: Origin): SimulationInputs {
   const pop = Math.max(4, snapshot.demographics.children + snapshot.demographics.adults + snapshot.demographics.elders);
   const baseBuildings = {
     ...emptyCounts(),
@@ -54,6 +55,20 @@ function inputsForPolicy(snapshot: SimulationSnapshot, policy: WhatIfPolicyId): 
     shrine: 1,
   };
 
+  if (policy === "baseline") {
+    return {
+      deltaDays: 1,
+      population: pop,
+      housing: baseBuildings.hut * 2 + 2,
+      annualProduction: { food: pop * 2.2, wood: 7, gold: 9 },
+      buildings: baseBuildings,
+      moodPressure: 0.08,
+      infrastructure: { roads: 2, ports: 1, tradeRoutes: 1 },
+      disruption: "none",
+      fidelity: "remote",
+      origin,
+    };
+  }
   if (policy === "stewardship") {
     return {
       deltaDays: 1,
@@ -65,6 +80,7 @@ function inputsForPolicy(snapshot: SimulationSnapshot, policy: WhatIfPolicyId): 
       infrastructure: { roads: 2, ports: 1, tradeRoutes: 1 },
       disruption: "none",
       fidelity: "remote",
+      origin,
       culturalInfluence: { stewardship: 0.9, cooperation: 0.8, resilience: 0.8 },
     };
   }
@@ -79,6 +95,7 @@ function inputsForPolicy(snapshot: SimulationSnapshot, policy: WhatIfPolicyId): 
       infrastructure: { roads: 4, ports: 3, tradeRoutes: 3 },
       disruption: "none",
       fidelity: "remote",
+      origin,
       culturalInfluence: { curiosity: 0.85, mobility: 0.85, cooperation: 0.75 },
     };
   }
@@ -93,6 +110,7 @@ function inputsForPolicy(snapshot: SimulationSnapshot, policy: WhatIfPolicyId): 
       infrastructure: { roads: 3, ports: 1, tradeRoutes: 1 },
       disruption: "none",
       fidelity: "remote",
+      origin,
       culturalInfluence: { mobility: 0.8, stewardship: 0.25 },
     };
   }
@@ -100,13 +118,14 @@ function inputsForPolicy(snapshot: SimulationSnapshot, policy: WhatIfPolicyId): 
     deltaDays: 1,
     population: pop,
     housing: baseBuildings.hut * 2 + 4,
-    annualProduction: { food: pop * 1.9, wood: 4, gold: 5 },
+    annualProduction: { food: pop * 1.85, wood: 3.5, gold: 4.5 },
     buildings: { ...baseBuildings, mine: 0, lumber: 1 },
-    moodPressure: 0.12,
+    moodPressure: 0.13,
     infrastructure: { roads: 1, ports: 0, tradeRoutes: 0 },
     disruption: "none",
     fidelity: "remote",
-    culturalInfluence: { resilience: 0.85, stewardship: 0.75 },
+    origin,
+    culturalInfluence: { resilience: 0.88, stewardship: 0.78 },
   };
 }
 
@@ -137,6 +156,7 @@ export function simulateAlternateHistory(
   checkpoint: SimulationSnapshot,
   policy: WhatIfPolicyId,
   years = 25,
+  origin: Origin | undefined = checkpoint.originCrisis?.origin ?? (checkpoint.era === "Orbital" ? "spacecraft" : undefined),
 ): BranchComparison {
   if (!checkpoint.continuation) {
     throw new Error("Selected checkpoint is not portable; choose a recorded checkpoint.");
@@ -146,12 +166,12 @@ export function simulateAlternateHistory(
 
   const baseEngine = new SimulationEngine(1, checkpoint.stores, checkpoint.knowledge);
   baseEngine.loadCheckpoint(checkpoint);
-  const baseInputs = inputsForPolicy(checkpoint, "austerity");
+  const baseInputs = inputsForPolicy(checkpoint, "baseline", origin);
   for (let d = 0; d < span * 12; d += 1) baseEngine.advance(baseInputs);
 
   const altEngine = new SimulationEngine(1, checkpoint.stores, checkpoint.knowledge);
   altEngine.loadCheckpoint(checkpoint);
-  const altInputs = inputsForPolicy(checkpoint, policy);
+  const altInputs = inputsForPolicy(checkpoint, policy, origin);
   for (let d = 0; d < span * 12; d += 1) altEngine.advance(altInputs);
 
   const policyDef = WHAT_IF_POLICIES.find((p) => p.id === policy);

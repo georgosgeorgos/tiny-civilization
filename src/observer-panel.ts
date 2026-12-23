@@ -63,7 +63,7 @@ function esc(text: string): string {
     .replaceAll('"', "&quot;");
 }
 
-function renderSparklineSvg(series: SparkSeries[], years: number[], fixedMax?: number): string {
+function renderSparklineSvg(series: SparkSeries[], years: number[], ariaLabel: string, fixedMax?: number): string {
   const width = 320;
   const height = 84;
   const padX = 6;
@@ -117,7 +117,7 @@ function renderSparklineSvg(series: SparkSeries[], years: number[], fixedMax?: n
 
   return `
     <div class="trend-legend">${legend}</div>
-    <svg class="trend-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="Historical trend chart">
+    <svg class="trend-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${esc(ariaLabel)}">
       ${gridLines}
       ${paths}
     </svg>
@@ -186,6 +186,7 @@ export class ObserverPanel {
       btn.addEventListener("keydown", (event) => {
         if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") return;
         event.preventDefault();
+        event.stopPropagation();
         const nextIdx =
           event.key === "ArrowRight" ? (idx + 1) % tabs.length
           : event.key === "ArrowLeft" ? (idx - 1 + tabs.length) % tabs.length
@@ -219,9 +220,12 @@ export class ObserverPanel {
     this.body?.addEventListener("input", (event) => {
       const target = event.target as HTMLInputElement | null;
       if (target?.id === "history-scrubber") {
-        this.scrubIndex = Number(target.value);
+        const val = Number(target.value);
+        const maxIdx = Math.max(0, (this.lastData?.checkpoints.length ?? 1) - 1);
+        this.scrubIndex = val >= maxIdx ? null : val;
         this.lastBranch = null;
         this.render();
+        this.body?.querySelector<HTMLInputElement>("#history-scrubber")?.focus();
       }
     });
     this.body?.addEventListener("change", (event) => {
@@ -241,20 +245,27 @@ export class ObserverPanel {
   }
 
   setOpen(open: boolean): void {
+    const wasOpen = this.open;
     this.open = open;
     this.drawer?.classList.toggle("is-open", open);
     this.drawer?.setAttribute("aria-hidden", String(!open));
+    if (this.drawer) this.drawer.inert = !open;
     this.toggleBtn?.classList.toggle("active", open);
     this.toggleBtn?.setAttribute("aria-expanded", String(open));
     if (open) {
       this.onOpen?.();
       this.render();
+    } else if (wasOpen) {
+      this.toggleBtn?.focus();
     }
   }
 
   update(data: ObserverPanelData): void {
     this.lastData = data;
-    if (this.open) this.render();
+    // Do not wipe innerHTML while the user is actively interacting with a slider/select inside the drawer.
+    if (this.open && !(this.body && document.activeElement && this.body.contains(document.activeElement))) {
+      this.render();
+    }
   }
 
   showInspection(info: TileInspection): void {
@@ -340,19 +351,19 @@ export class ObserverPanel {
       </div>
       <div class="panel-card">
         <div class="panel-card-title">Population & Carrying Capacity</div>
-        ${renderSparklineSvg(popSeries, years)}
+        ${renderSparklineSvg(popSeries, years, "Population and carrying capacity over time")}
       </div>
       <div class="panel-card">
         <div class="panel-card-title">Economy & Stockpiles</div>
-        ${renderSparklineSvg(storeSeries, years)}
+        ${renderSparklineSvg(storeSeries, years, "Economy and resource stockpiles over time")}
       </div>
       <div class="panel-card">
         <div class="panel-card-title">Living Land & Disease (%)</div>
-        ${renderSparklineSvg(ecoSeries, years, 100)}
+        ${renderSparklineSvg(ecoSeries, years, "Ecology and disease percentages over time", 100)}
       </div>
       <div class="panel-card">
         <div class="panel-card-title">Health, Stability & Biocultural Diversity (%)</div>
-        ${renderSparklineSvg(mindSeries, years, 100)}
+        ${renderSparklineSvg(mindSeries, years, "Health, stability, and biocultural diversity over time", 100)}
       </div>
     `;
   }
@@ -581,7 +592,7 @@ export class ObserverPanel {
       </div>
       <div class="panel-card">
         <div class="panel-card-title">History Scrubber &amp; What-If Lab · Y${scrubbedYear}</div>
-        ${cps.length > 1 ? `<input id="history-scrubber" class="history-scrubber" type="range" min="0" max="${maxIdx}" value="${activeIdx}" aria-label="Scrub historical checkpoint year" />` : ""}
+        ${cps.length > 1 ? `<input id="history-scrubber" class="history-scrubber" type="range" min="0" max="${maxIdx}" value="${activeIdx}" aria-label="Scrub historical checkpoint year" aria-valuetext="Year ${scrubbedYear}, ${esc(scrubbedSnap.era)}" />` : ""}
         <div class="scrub-summary"><b>${esc(scrubbedSnap.era)}</b> · ${scrubbedPop} people · Food ${Math.floor(scrubbedSnap.stores.food)} · Knowledge ${Math.round(scrubbedSnap.knowledge)} · Soil ${Math.round(scrubbedSnap.ecology.soil * 100)}%</div>
         ${causalEvents ? `<ul class="epoch-highlights">${causalEvents}</ul>` : ""}
         <div class="whatif-controls">
@@ -604,7 +615,12 @@ export class ObserverPanel {
     const activeIdx = this.scrubIndex === null ? maxIdx : Math.max(0, Math.min(maxIdx, this.scrubIndex));
     const cp = cps[activeIdx];
     if (!cp?.snapshot.continuation) return;
-    this.lastBranch = simulateAlternateHistory(cp.snapshot, this.whatIfPolicy, 25);
+    this.lastBranch = simulateAlternateHistory(
+      cp.snapshot,
+      this.whatIfPolicy,
+      25,
+      this.lastData.origin as import("./config.ts").Origin,
+    );
     this.render();
   }
 

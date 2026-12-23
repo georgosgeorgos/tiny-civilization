@@ -43,8 +43,8 @@ export const KEY_BINDINGS: readonly KeybindingDef[] = [
   { action: "trends", group: "observatory", keys: ["t", "T"], displayKey: "T", description: "Trends, Society, Eras & Chronicle" },
   { action: "postcard", group: "observatory", keys: ["p", "P"], displayKey: "P", description: "Save framed PNG Postcard" },
   { action: "sound", group: "observatory", keys: ["m", "M"], displayKey: "M", description: "Toggle ambient ocean soundscape" },
-  { action: "cinematic", group: "observatory", keys: ["h", "H"], displayKey: "H / ?", description: "Hide HUD · Show this guide" },
-  { action: "shortcuts", group: "observatory", keys: ["?"], displayKey: "", description: "" },
+  { action: "cinematic", group: "observatory", keys: ["h", "H"], displayKey: "H", description: "Hide / show HUD" },
+  { action: "shortcuts", group: "observatory", keys: ["?"], displayKey: "?", description: "Show this shortcuts guide" },
   { action: "escape", group: "observatory", keys: ["Escape"], displayKey: "Esc", description: "Dismiss inspector or drawer" },
 ];
 
