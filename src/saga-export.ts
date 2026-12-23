@@ -5,7 +5,16 @@ import type { EvolutionEra } from "./simulation/evolution.ts";
 export type SagaMetadata = {
   seed: number;
   originTitle: string;
+  monumentRelics?: readonly string[];
 };
+
+export function ecologicalHealthVerdict(soil: number, forest: number, disease: number): string {
+  const vitality = (soil + forest) * 0.5 - disease * 0.35;
+  if (vitality >= 0.65) return "Thriving";
+  if (vitality >= 0.45) return "Balanced";
+  if (vitality >= 0.28) return "Strained";
+  return "Degraded";
+}
 
 /**
  * Render a readable Markdown historical booklet ("Saga") of the civilization:
@@ -30,7 +39,8 @@ export function buildSagaMarkdown(data: ObserverPanelData, meta: SagaMetadata): 
   lines.push(`| Stores | ${Math.floor(snap.stores.food)} food · ${Math.floor(snap.stores.wood)} wood · ${Math.floor(snap.stores.gold)} gold |`);
   lines.push(`| Knowledge | ${Math.round(snap.knowledge)} |`);
   lines.push(`| Health & Stability | ${Math.round(snap.health * 100)}% health · ${Math.round(snap.stability * 100)}% stability |`);
-  lines.push(`| Living Land | Soil ${Math.round(snap.ecology.soil * 100)}% · Forest ${Math.round(snap.ecology.forest * 100)}% · Water ${Math.round(snap.ecology.water * 100)}% · Minerals ${Math.round(snap.ecology.minerals * 100)}% |`);
+  const ecoVerdict = ecologicalHealthVerdict(snap.ecology.soil, snap.ecology.forest, snap.ecology.disease);
+  lines.push(`| Living Land (${ecoVerdict}) | Soil ${Math.round(snap.ecology.soil * 100)}% · Forest ${Math.round(snap.ecology.forest * 100)}% · Water ${Math.round(snap.ecology.water * 100)}% · Minerals ${Math.round(snap.ecology.minerals * 100)}% · Disease ${Math.round(snap.ecology.disease * 100)}% |`);
   lines.push(`| Climate & Sky | ${snap.climate.regime} regime · ${data.spacecraftMode ? "Deep Space" : data.moonPhase}${data.celestialEvent ? ` · ${data.celestialEvent}` : ""} |`);
   lines.push(`| Language & Dialect | ${snap.culture.language.family} · ${snap.culture.language.dialect} |`);
   lines.push("");
@@ -59,15 +69,33 @@ export function buildSagaMarkdown(data: ObserverPanelData, meta: SagaMetadata): 
   }
   lines.push("");
 
-  // Notable Citizens & Ancestors
+  // Notable Dynasties & Honored Ancestors
   if (data.notables.length > 0 || data.ancestors.length > 0) {
-    lines.push("## Notable Citizens & Honored Ancestors");
+    lines.push("## Surviving Dynasties & Honored Ancestors");
     lines.push("");
     for (const n of data.notables) {
-      lines.push(`- **${n.name}** — *${n.title}* (age ${n.age}, noted Y${n.notedYear}): ${n.story}`);
+      const dynastyTag = n.house ? ` (${n.house}${(n.generation ?? 1) > 1 ? ` · Gen ${n.generation}` : ""})` : "";
+      const ethosTag = n.ethos ? ` — Ethos: Coop ${n.ethos.cooperation}% · Reserve ${n.ethos.reserve}% · Steward ${n.ethos.stewardship}%` : "";
+      lines.push(`- **${n.name}**${dynastyTag} — *${n.title}* (age ${n.age}, noted Y${n.notedYear}): ${n.story}${ethosTag}`);
     }
     for (const a of data.ancestors) {
-      lines.push(`- *In Memory:* **${a.name}** — *${a.title}* (Y${a.notedYear}–Y${a.passedYear ?? data.year})`);
+      const dynastyTag = a.house ? ` (${a.house})` : "";
+      lines.push(`- *In Memory:* **${a.name}**${dynastyTag} — *${a.title}* (Y${a.notedYear}–Y${a.passedYear ?? data.year})`);
+    }
+    lines.push("");
+  }
+
+  // Key Historical Dilemmas & Monument Relics
+  const dilemmaEvents = data.events.filter((e) => /decree|dilemma|council chose|oath|charter/i.test(e.message));
+  const relics = meta.monumentRelics ?? [];
+  if (dilemmaEvents.length > 0 || relics.length > 0) {
+    lines.push("## Key Historical Dilemmas & Monument Relics");
+    lines.push("");
+    if (relics.length > 0) {
+      lines.push(`- **Monument Relics:** ${relics.map((r) => r.replaceAll("-", " ")).join(", ")}`);
+    }
+    for (const d of dilemmaEvents.slice(-12)) {
+      lines.push(`- **Y${d.year}** — ${d.message}`);
     }
     lines.push("");
   }

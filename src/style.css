@@ -1037,3 +1037,25 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .diff-pos { border-color: rgba(124, 224, 194, 0.45); background: rgba(73, 173, 139, 0.18); color: #d8fff1; }
 .diff-neg { border-color: rgba(255, 140, 122, 0.45); background: rgba(255, 110, 90, 0.16); color: #ffd4cc; }
 .diff-neutral { color: #b4c8c0; }
+.trends-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.drawer-export-btn {
+  appearance: none;
+  border: 1px solid rgba(124, 224, 194, 0.35);
+  background: rgba(73, 173, 139, 0.16);
+  color: #d8fff1;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font: 600 10px/1 "Segoe UI", sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.drawer-export-btn:hover { background: rgba(73, 173, 139, 0.32); border-color: var(--accent); }
+.notable-row.is-focused {
+  border-color: var(--accent);
+  background: rgba(124, 224, 194, 0.16);
+  box-shadow: 0 0 0 1px rgba(124, 224, 194, 0.28);
+}

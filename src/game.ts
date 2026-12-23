@@ -331,16 +331,27 @@ export class Game {
       onFocusCitizen: (personId) => {
         const person = this.people.find((p) => p.id === personId);
         if (!person) return;
-        this.frameObserver(person.mesh.position.clone(), 20);
+        this.cancelAutoTour();
+        const beaconTarget = person.mesh.position.clone().add(new THREE.Vector3(0, 1.35, 0));
+        this.frameObserver(beaconTarget, 15);
+        const beacon = person.mesh.userData.notableBeacon as THREE.Mesh | undefined;
+        if (beacon) beacon.userData.highlightUntil = performance.now() + 3000;
+        const citizenTile = this.tiles.get(hexKey(person.q, person.r));
+        if (citizenTile) {
+          const top = this.tileTop(citizenTile);
+          this.selectionRing.position.set(top.x, top.y + 0.04, top.z);
+          this.selectionRing.visible = !this.spacecraftMode;
+        }
         const notable = this.notables.findById(personId);
-        this.setHint(notable ? `Following ${notable.name}, ${notable.title} (age ${notable.age}).` : `Following ${person.name}.`);
+        this.setHint(notable ? `Focused on ${notable.name}${notable.house ? ` (${notable.house})` : ""}, ${notable.title} (age ${notable.age}).` : `Focused on ${person.name}.`);
       },
       onDownloadSaga: (panelData) => {
         downloadSagaMarkdown(panelData, {
           seed: this.manifest.config.seed,
           originTitle: this.originProfile.title,
+          monumentRelics: this.monumentRelics,
         });
-        this.setHint(`Downloaded Saga booklet for Year ${panelData.year} (Seed #${this.manifest.config.seed}).`);
+        this.setHint(`Exported World Chronicle Markdown for Year ${panelData.year} (Seed #${this.manifest.config.seed}).`);
       },
       onOpen: () => this.refreshHud(),
     });
@@ -5362,11 +5373,15 @@ export class Game {
     if (this.eraMonument && this.monumentGroup.visible) {
       updateEraMonument(this.eraMonument, time);
     }
+    const nowMs = performance.now();
     for (const person of this.people) {
       const beacon = person.mesh.userData.notableBeacon as THREE.Mesh | undefined;
       if (beacon) {
-        beacon.rotation.y = time * 1.4;
-        beacon.position.y = 0.66 + Math.sin(time * 2.8 + person.phase) * 0.045;
+        const highlighted = typeof beacon.userData.highlightUntil === "number" && nowMs < beacon.userData.highlightUntil;
+        beacon.rotation.y = time * (highlighted ? 3.2 : 1.4);
+        beacon.position.y = 0.66 + Math.sin(time * (highlighted ? 6.0 : 2.8) + person.phase) * (highlighted ? 0.08 : 0.045);
+        const s = highlighted ? 1.45 + Math.sin(time * 9.0) * 0.2 : 1;
+        beacon.scale.setScalar(s);
       }
     }
     this.celebrations.group.visible = this.tileGroup.visible;

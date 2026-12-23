@@ -179,6 +179,7 @@ export class ObserverPanel {
   private scrubIndex: number | null = null;
   private whatIfPolicy: WhatIfPolicyId = "stewardship";
   private lastBranch: BranchComparison | null = null;
+  private focusedCitizenId: string | null = null;
   private onFocusSociety?: (societyId: string) => void;
   private onFocusMonument?: () => void;
   private onFocusCitizen?: (personId: string) => void;
@@ -199,6 +200,9 @@ export class ObserverPanel {
     this.onOpen = callbacks?.onOpen;
     this.toggleBtn?.addEventListener("click", () => this.toggle());
     document.querySelector<HTMLButtonElement>("#close-trends")?.addEventListener("click", () => this.setOpen(false));
+    document.querySelector<HTMLButtonElement>("#export-chronicle-md")?.addEventListener("click", () => {
+      if (this.lastData) this.onDownloadSaga?.(this.lastData);
+    });
     document.querySelector<HTMLButtonElement>("#close-inspector")?.addEventListener("click", () => this.hideInspection());
     const tabs = [...(this.drawer?.querySelectorAll<HTMLButtonElement>("[data-panel-tab]") ?? [])];
     const activateTab = (btn: HTMLButtonElement) => {
@@ -238,7 +242,9 @@ export class ObserverPanel {
       if (target.dataset.focusSociety) {
         this.onFocusSociety?.(target.dataset.focusSociety);
       } else if (target.dataset.focusCitizen) {
+        this.focusedCitizenId = target.dataset.focusCitizen;
         this.onFocusCitizen?.(target.dataset.focusCitizen);
+        this.render();
       } else if (target.dataset.focusMonument !== undefined) {
         this.onFocusMonument?.();
       } else if (target.dataset.downloadSaga !== undefined) {
@@ -469,8 +475,8 @@ export class ObserverPanel {
     const notableRows = data.notables.length > 0
       ? data.notables
           .map((n) => `
-            <button type="button" class="notable-row" data-focus-citizen="${esc(n.id)}">
-              <div class="notable-head"><strong>${esc(n.name)}${n.house ? ` <em class="house-tag">${esc(n.house)}${(n.generation ?? 1) > 1 ? ` · Gen ${n.generation}` : ""}</em>` : ""}</strong><span>${esc(n.title)} · age ${n.age}</span></div>
+            <button type="button" class="notable-row ${this.focusedCitizenId === n.id ? "is-focused" : ""}" data-focus-citizen="${esc(n.id)}" title="Click to focus 3D camera on ${esc(n.name)}'s Dynasty Beacon">
+              <div class="notable-head"><strong>${esc(n.name)}${n.house ? ` <em class="house-tag">${esc(n.house)}${(n.generation ?? 1) > 1 ? ` · Gen ${n.generation}` : ""}</em>` : ""}</strong><span>${esc(n.title)} · age ${n.age} · ⌖</span></div>
               <div class="notable-story">${esc(n.story)}</div>
               ${n.ethos ? `<div class="notable-ethos"><span>Coop ${n.ethos.cooperation}%</span><span>Reserve ${n.ethos.reserve}%</span><span>Steward ${n.ethos.stewardship}%</span></div>` : ""}
             </button>

@@ -55,7 +55,10 @@
             <button type="button" id="tab-eras" role="tab" aria-selected="false" aria-controls="trends-body" tabindex="-1" data-panel-tab="eras">Eras</button>
             <button type="button" id="tab-chronicle" role="tab" aria-selected="false" aria-controls="trends-body" tabindex="-1" data-panel-tab="chronicle">Chronicle</button>
           </div>
-          <button type="button" id="close-trends" class="icon-close" aria-label="Close panel">×</button>
+          <div class="trends-head-actions">
+            <button type="button" id="export-chronicle-md" class="drawer-export-btn" title="Export World Chronicle as Markdown (.md)" aria-label="Export World Chronicle as Markdown">Export .md</button>
+            <button type="button" id="close-trends" class="icon-close" aria-label="Close panel">×</button>
+          </div>
         </div>
         <div id="trends-body" class="trends-body" role="tabpanel" aria-labelledby="tab-trends"></div>
       </aside>
