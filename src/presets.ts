@@ -82,11 +82,16 @@ export function presetById(id: string): WorldPreset | undefined {
   return WORLD_PRESETS.find((p) => p.id === id);
 }
 
-/** Support both `?seed=...` query strings and `#seed=...` URL hashes for effortless sharing. */
+/** Support both `?seed=...` query strings and `#seed=...` URL hashes (query params take precedence per key). */
 export function configFromLocation(search: string, hash: string): SimulationConfig {
   const hashClean = hash.startsWith("#") ? hash.slice(1) : hash;
-  const source = search && search !== "?" ? search : hashClean.includes("=") ? `?${hashClean}` : "";
-  return configFromSearch(source);
+  const merged = new URLSearchParams(hashClean.includes("=") ? hashClean : "");
+  const queryClean = search.startsWith("?") ? search.slice(1) : search;
+  for (const [key, value] of new URLSearchParams(queryClean)) {
+    merged.set(key, value);
+  }
+  const mergedStr = merged.toString();
+  return configFromSearch(mergedStr ? `?${mergedStr}` : "");
 }
 
 export function shareableUrlFromConfig(config: SimulationConfig, baseHref: string): string {
@@ -132,7 +137,7 @@ export function parseSeedParam(search: string, hash = ""): number | null {
     const value = new URLSearchParams(clean).get("seed");
     if (!value || !/^\d+$/.test(value.trim())) return null;
     const parsed = Number.parseInt(value.trim(), 10);
-    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+    return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 0xffffffff ? parsed : null;
   };
   return tryParse(search) ?? tryParse(hash);
 }

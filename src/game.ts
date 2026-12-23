@@ -347,25 +347,8 @@ export class Game {
         const notable = this.notables.findById(personId);
         this.setHint(notable ? `Focused on ${notable.name}${notable.house ? ` (${notable.house})` : ""}, ${notable.title} (age ${notable.age}).` : `Focused on ${person.name}.`);
       },
-      onDownloadSaga: (panelData) => {
-        downloadSagaMarkdown(panelData, {
-          seed: this.manifest.config.seed,
-          originTitle: this.originProfile.title,
-          monumentRelics: this.monumentRelics,
-        });
-        this.setHint(`Exported World Chronicle Markdown for Year ${panelData.year} (Seed #${this.manifest.config.seed}).`);
-      },
-      onCopySeedLink: () => {
-        const shareUrl = seedQueryUrlFromConfig(this.manifest.config, window.location.href);
-        if (navigator.clipboard?.writeText) {
-          void navigator.clipboard.writeText(shareUrl).then(
-            () => this.setHint(`Copied Seed #${this.manifest.config.seed} link to clipboard.`),
-            () => this.setHint(`World Seed #${this.manifest.config.seed} link: ${shareUrl}`),
-          );
-        } else {
-          this.setHint(`World Seed #${this.manifest.config.seed} link: ${shareUrl}`);
-        }
-      },
+      onDownloadSaga: (panelData) => this.exportChronicleMarkdown(panelData),
+      onCopySeedLink: () => this.copySeedLink(),
       onOpen: () => this.refreshHud(),
     });
     this.gameRandom = new SeededRandom(config.seed ^ 0x47414d45);
@@ -1289,10 +1272,9 @@ export class Game {
       } else if (action === "trends") {
         this.observerPanel.toggle();
       } else if (action === "export-chronicle") {
-        this.refreshHud();
-        document.querySelector<HTMLButtonElement>("#export-chronicle-md")?.click();
+        this.exportChronicleMarkdown(this.buildObserverPanelData());
       } else if (action === "copy-seed") {
-        document.querySelector<HTMLButtonElement>("#copy-seed-link")?.click();
+        this.copySeedLink();
       } else if (action === "cinematic") {
         document.querySelector("#app")?.classList.toggle("cinematic");
       } else if (action === "sound") {
@@ -4841,28 +4823,56 @@ export class Game {
     // Only clone chronicle checkpoints & events when the Trends/Society drawer is open
     // to avoid deep-cloning hundreds of snapshots on every HUD refresh.
     if (this.observerPanel.isOpen()) {
-      this.observerPanel.update({
-        year: yearFromDays(this.simDays),
-        season: this.season,
-        origin: this.origin,
-        snapshot: simulation,
-        demographics: computeDemographics(this.citizens()),
-        housing: snap.housing,
-        neighbors: buildNeighborSummaries(
-          this.societies.values(),
-          (id) => this.regionPeople(id).length,
-          (id) => this.tradeRoutes.has(id),
-        ),
-        checkpoints: this.chronicle.getCheckpoints(),
-        events: this.chronicle.getEvents(),
-        spacecraftMode: this.spacecraftMode,
-        notables: this.notables.getLiving(),
-        ancestors: this.notables.getAncestors(),
-        moonPhase: moonPhaseFromDays(this.simDays).name,
-        celestialEvent: this.celestialEvent?.name ?? null,
-      });
+      this.observerPanel.update(this.buildObserverPanelData(simulation, snap.housing));
     }
     if (this.citizens().length > 0 && this.food < 1) this.setHint("The village is hungry. Auto will try a farm or fishery.");
+  }
+
+  private buildObserverPanelData(
+    simulation = this.simulation.snapshot,
+    housing = this.civSnapshot().housing,
+  ): import("./observer-panel").ObserverPanelData {
+    return {
+      year: yearFromDays(this.simDays),
+      season: this.season,
+      origin: this.origin,
+      snapshot: simulation,
+      demographics: computeDemographics(this.citizens()),
+      housing,
+      neighbors: buildNeighborSummaries(
+        this.societies.values(),
+        (id) => this.regionPeople(id).length,
+        (id) => this.tradeRoutes.has(id),
+      ),
+      checkpoints: this.chronicle.getCheckpoints(),
+      events: this.chronicle.getEvents(),
+      spacecraftMode: this.spacecraftMode,
+      notables: this.notables.getLiving(),
+      ancestors: this.notables.getAncestors(),
+      moonPhase: moonPhaseFromDays(this.simDays).name,
+      celestialEvent: this.celestialEvent?.name ?? null,
+    };
+  }
+
+  private exportChronicleMarkdown(panelData: import("./observer-panel").ObserverPanelData): void {
+    downloadSagaMarkdown(panelData, {
+      seed: this.manifest.config.seed,
+      originTitle: this.originProfile.title,
+      monumentRelics: this.monumentRelics,
+    });
+    this.setHint(`Exported World Chronicle Markdown for Year ${panelData.year} (Seed #${this.manifest.config.seed}).`);
+  }
+
+  private copySeedLink(): void {
+    const shareUrl = seedQueryUrlFromConfig(this.manifest.config, window.location.href);
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(shareUrl).then(
+        () => this.setHint(`Copied Seed #${this.manifest.config.seed} link to clipboard.`),
+        () => this.setHint(`World Seed #${this.manifest.config.seed} link: ${shareUrl}`),
+      );
+    } else {
+      this.setHint(`World Seed #${this.manifest.config.seed} link: ${shareUrl}`);
+    }
   }
 
   private renderActivityLog(): void {

@@ -204,11 +204,15 @@ export class ObserverPanel {
     this.toggleBtn?.addEventListener("click", () => this.toggle());
     document.querySelector<HTMLButtonElement>("#close-trends")?.addEventListener("click", () => this.setOpen(false));
     const copySeedBtn = document.querySelector<HTMLButtonElement>("#copy-seed-link");
+    let copySeedTimer: number | null = null;
     copySeedBtn?.addEventListener("click", () => {
       this.onCopySeedLink?.();
-      const prev = copySeedBtn.textContent ?? "Copy Seed";
       copySeedBtn.textContent = "Copied!";
-      window.setTimeout(() => { copySeedBtn.textContent = prev; }, 1600);
+      if (copySeedTimer !== null) window.clearTimeout(copySeedTimer);
+      copySeedTimer = window.setTimeout(() => {
+        copySeedBtn.textContent = "Copy Seed";
+        copySeedTimer = null;
+      }, 1600);
     });
     document.querySelector<HTMLButtonElement>("#export-chronicle-md")?.addEventListener("click", () => {
       if (this.lastData) this.onDownloadSaga?.(this.lastData);

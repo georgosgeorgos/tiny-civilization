@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "test": "node --experimental-strip-types --test src/simulation/*.test.ts",
     "research": "node --experimental-strip-types src/simulation/research-runner.ts",
+    "dashboard": "node --experimental-strip-types scripts/generate-dashboard.ts",
     "preview": "vite preview",
     "check": "npm test && npm run build"
   },

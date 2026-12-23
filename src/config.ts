@@ -32,7 +32,7 @@ export const DEFAULT_CONFIG: SimulationConfig = {
   seed: 1337,
 };
 
-const freshSeed = (): number => Math.floor(Math.random() * 2_147_483_647);
+const freshSeed = (): number => 1 + Math.floor(Math.random() * 2_147_483_647);
 
 export function configFromSearch(search: string): SimulationConfig {
   const params = new URLSearchParams(search);

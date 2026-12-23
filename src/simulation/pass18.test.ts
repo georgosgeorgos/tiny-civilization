@@ -18,13 +18,18 @@ test("seedQueryUrlFromConfig and parseSeedParam roundtrip deterministic ?seed= U
   assert.equal(restored.visualStyle, preset.config.visualStyle);
 });
 
-test("parseSeedParam validates positive integer seeds and rejects invalid values", () => {
+test("parseSeedParam validates positive 32-bit seeds and configFromLocation preserves #hash under ?utm params", () => {
   assert.equal(parseSeedParam("?seed=98765"), 98765);
   assert.equal(parseSeedParam("", "#seed=4242"), 4242);
   assert.equal(parseSeedParam("?seed=0"), null);
   assert.equal(parseSeedParam("?seed=-15"), null);
+  assert.equal(parseSeedParam("?seed=4294967296"), null);
   assert.equal(parseSeedParam("?seed=abc"), null);
   assert.equal(parseSeedParam("?origin=camp"), null);
+
+  const merged = configFromLocation("?utm_source=demo", "#seed=104729&origin=farmers");
+  assert.equal(merged.seed, 104729);
+  assert.equal(merged.origin, "farmers");
 });
 
 test("shouldIgnoreShortcutTarget skips form controls and contentEditable while ?/Space/Esc still map cleanly", () => {

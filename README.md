@@ -174,8 +174,9 @@ current behavior; use this README and the code for the running model.
 ```bash
 npm test         # engine, civilization, and reliability tests
 npm run build    # TypeScript checks and production bundle
-npm run check    # complete test and build gate used by CI
-npm run research # settlement-model branches, ensembles, and coupling ablations
+npm run check     # complete test and build gate used by CI
+npm run dashboard # generate a 200-year multi-preset HTML observatory dashboard (reports/dashboard.html)
+npm run research  # settlement-model branches, ensembles, and coupling ablations
 npm run preview  # serve the production build locally
 ```
 
