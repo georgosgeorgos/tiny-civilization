@@ -64,3 +64,13 @@ export function forkCulture(parent: CulturalState, seed: number, purpose: "diasp
     },
   };
 }
+
+/** Carry a deterministic subset of a parent society's discovered techniques into an offshoot or renewal. */
+export function forkInnovations(parentTechniques: readonly string[], seed: number, purpose: "diaspora" | "renewal"): string[] {
+  if (parentTechniques.length === 0) return [];
+  const random = new SeededRandom(seed ^ (purpose === "renewal" ? 0x52454e : 0x444941));
+  const retention = purpose === "diaspora" ? 0.68 : 0.45;
+  const kept = parentTechniques.filter(() => random.next() < retention);
+  if (kept.length === 0) kept.push(parentTechniques[0]!);
+  return kept;
+}

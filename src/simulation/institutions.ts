@@ -19,11 +19,38 @@ export function institutionEffects(state: InstitutionState): InstitutionEffects 
   };
 }
 
-/** Institutions are selected by material conditions and culture, then retain
- * legitimacy only while they solve the problems that created them. */
+/** Explain in one clear sentence what is currently shaping institutional legitimacy & politics. */
+export function politicalSummary(state: InstitutionState): string {
+  const forms = new Set(state.forms);
+  if (forms.has("faction") && state.inequality >= 0.42) {
+    return `Rising inequality (${Math.round(state.inequality * 100)}%) fuels factional tension.`;
+  }
+  if (state.legitimacy < 0.36) {
+    return `Fragile legitimacy (${Math.round(state.legitimacy * 100)}%) strains shared governance.`;
+  }
+  if (forms.has("commons") && forms.has("council")) {
+    return `Council and commons anchor steady legitimacy (${Math.round(state.legitimacy * 100)}%).`;
+  }
+  if (forms.has("guild")) {
+    return `Mercantile guilds drive output alongside ${Math.round(state.inequality * 100)}% inequality.`;
+  }
+  if (state.forms.length === 0) {
+    return "Informal household customs guide the settlement.";
+  }
+  return `${state.forms.slice(0, 2).join(" & ")} sustain ${Math.round(state.legitimacy * 100)}% legitimacy.`;
+}
+
+/** Institutions are selected by material conditions and culture, then persist
+ * as sticky political structures while legitimacy holds. */
 export function evolveInstitutions(current: InstitutionState, context: { inputs: SimulationInputs; culture: CulturalState; stores: Stores; health: number; stability: number }, years: number): InstitutionState {
   const { inputs, culture, stores, health, stability } = context;
   const forms = new Set<InstitutionKind>();
+  // Sticky persistence: established civic institutions survive minor trait fluctuations while legitimacy holds.
+  if (current.legitimacy >= 0.28) {
+    for (const existing of current.forms) {
+      if (existing !== "faction") forms.add(existing);
+    }
+  }
   const foodWorks = inputs.buildings.farm + inputs.buildings.fishery + inputs.buildings.orchard;
   const civicWorks = inputs.buildings.market + inputs.buildings.shrine + inputs.buildings.forge;
   const practiceNames = new Set(culture.practices.map(p => p.name));
@@ -40,8 +67,17 @@ export function evolveInstitutions(current: InstitutionState, context: { inputs:
   if (origin === "spacecraft" && (health < 0.65 || inputs.disruption !== "none")) forms.add("sections");
   if (practiceNames.has("civic reform")) forms.add("council");
   if (practiceNames.has("fortified quarters")) forms.add("watch");
-  if (practiceNames.has("soil covenant")) forms.add("commons");
-  if (practiceNames.has("redundant loop")) forms.add("maintenance");
+  if (practiceNames.has("soil covenant") || practiceNames.has("common-granary")) forms.add("commons");
+  if (practiceNames.has("redundant loop") || practiceNames.has("closed-loop-oath")) forms.add("maintenance");
+
+  // Emergent interest-group politics: high inequality + weak legitimacy spark factions; equitable stability dissolves them.
+  const hadFaction = current.forms.includes("faction");
+  if (current.inequality > 0.45 && current.legitimacy < 0.55) {
+    forms.add("faction");
+  } else if (hadFaction && !(current.legitimacy >= 0.72 && current.inequality < 0.28)) {
+    forms.add("faction");
+  }
+
   const span = Math.max(0, Math.min(12, years));
   const foodSecurity = clamp(stores.food / Math.max(2, inputs.population * 2.5));
   const fit = clamp((foodSecurity + health + stability + forms.size * 0.08) / 1.32);

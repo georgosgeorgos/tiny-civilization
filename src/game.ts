@@ -65,7 +65,7 @@ import { innovationEffects } from "./simulation/innovation.ts";
 import { SimulationClient } from "./simulation/client.ts";
 import type { CulturalState, CultureTraits, RegionSimulationInput, SimulationInputs } from "./simulation/types.ts";
 import type { Capabilities, EvolutionEra } from "./simulation/evolution.ts";
-import { disposeEraMonument, ERA_MONUMENT_TITLES, makeEraMonument, updateEraMonument } from "./era-monuments";
+import { disposeEraMonument, ERA_MONUMENT_TITLES, makeDilemmaRelic, makeDynastyBeacon, makeEraMonument, updateEraMonument } from "./era-monuments";
 import { chooseCouncilAutoOption, pickNextDilemma, practiceFromDilemmaOption, type DilemmaOption, type HistoricalDilemma } from "./dilemmas";
 import { downloadPostcardPng } from "./postcard";
 import { shareableUrlFromConfig } from "./presets";
@@ -79,7 +79,7 @@ import { computeEraProgress, stepSimulationSpeed } from "./era-progress";
 import { downloadSagaMarkdown } from "./saga-export";
 import { disposeObject3D } from "./dispose";
 import { exchangeRegions, type NetworkConnection, type NetworkRegion } from "./simulation/network.ts";
-import { forkCulture, shouldSocietyCollapse, shouldSocietyFragment } from "./simulation/lineage.ts";
+import { forkCulture, forkInnovations, shouldSocietyCollapse, shouldSocietyFragment } from "./simulation/lineage.ts";
 import { generatePersonName } from "./simulation/culture.ts";
 import { annualBirths, hardshipLosses, computeDeaths } from "./population.ts";
 import { DiplomacyManager } from "./diplomacy-manager.ts";
@@ -259,6 +259,7 @@ export class Game {
   private eraMonument: THREE.Group | null = null;
   private monumentEra: EvolutionEra | null = null;
   private monumentTarget = new THREE.Vector3();
+  private readonly monumentRelics: string[] = [];
   private readonly seenDilemmas = new Set<string>();
   private activeDilemma: { dilemma: HistoricalDilemma; remaining: number; duration: number } | null = null;
   private nextDilemmaYear = 8;
@@ -483,6 +484,7 @@ export class Game {
     this.updateLighting();
     this.seedCivilization();
     this.notables.sync(this.citizens(), yearFromDays(this.simDays), this.simulation.snapshot.era);
+    this.syncNotableBeacons();
     this.syncEraMonument(this.simulation.snapshot.era, false);
     this.captureChronicleCheckpoint();
     this.refreshHud();
@@ -1146,6 +1148,7 @@ export class Game {
       this.notables.clear();
       this.notables.sync(this.citizens(), yearFromDays(this.simDays), this.simulation.snapshot.era);
     }
+    this.syncNotableBeacons();
     if (save.celestial) {
       this.celestialEvent = save.celestial.active ? structuredClone(save.celestial.active) : null;
       this.lastCelestialEventDay = save.celestial.lastEventDay;
@@ -2529,6 +2532,10 @@ export class Game {
         diplomacy: createDiplomaticChannel(yearFromDays(this.simDays)),
       };
       this.societies.set(islandId, society);
+      const forkSeed = Math.floor(hash2(group.tiles[0]?.q ?? 1, group.tiles[0]?.r ?? 1) * 1_000_000);
+      for (const tech of forkInnovations(this.simulation.snapshot.innovations.techniques, forkSeed, inherited ? "renewal" : "diaspora")) {
+        this.worldState.addRegionInnovation(islandId, tech);
+      }
       const starter = plan.slice(0, Math.min(4, plan.length));
       let placed = 0;
       for (const id of starter) {
@@ -2583,6 +2590,10 @@ export class Game {
     const [islandId, group] = target;
     const seed = Math.floor(hash2(parentQ + this.simDays, parentR + group.tiles.length) * 1_000_000);
     const branch = forkCulture(parent.culture, seed, "diaspora");
+    const parentTechs = this.lastRegionalSnapshots.get(parent.islandId)?.innovations.techniques ?? this.worldState.getRegionInnovations(parent.islandId);
+    for (const tech of forkInnovations(parentTechs, seed, "diaspora")) {
+      this.worldState.addRegionInnovation(islandId, tech);
+    }
     const suffix = branch.lineage.split("-").at(-1) ?? "branch";
     const child: Society = {
       ...parent,
@@ -3682,6 +3693,9 @@ export class Game {
       disposeEraMonument(this.eraMonument);
     }
     const monument = makeEraMonument(era);
+    this.monumentRelics.forEach((key, idx) => {
+      monument.add(makeDilemmaRelic(key, idx));
+    });
     const pos = this.tileTop(anchor);
     monument.position.set(pos.x, pos.y, pos.z);
     this.monumentTarget.copy(pos);
@@ -4910,6 +4924,7 @@ export class Game {
 
   private syncNotables(year: number): void {
     const result = this.notables.sync(this.citizens(), year, this.simulation.snapshot.era);
+    this.syncNotableBeacons();
     for (const person of result.emerged) {
       if (year > 1) {
         this.setHint(`${person.name} rises to renown as ${person.title} (age ${person.age}).`);
@@ -5053,6 +5068,11 @@ export class Game {
     }
     const practice = practiceFromDilemmaOption(option, this.simulation.snapshot.elapsedDays);
     if (practice) this.simulation.addPractice(practice);
+    const relicKey = practice?.name ?? `${active.dilemma.id}-${option.id}`;
+    if (!this.monumentRelics.includes(relicKey) && this.monumentRelics.length < 6) {
+      this.monumentRelics.push(relicKey);
+      this.eraMonument?.add(makeDilemmaRelic(relicKey, this.monumentRelics.length - 1));
+    }
     this.simulation.setStores({ food: this.food, wood: this.wood, gold: this.gold });
 
     const actor = auto ? "The council resolved" : "Decree enacted on";
@@ -5200,6 +5220,23 @@ export class Game {
     });
   }
 
+  private syncNotableBeacons(): void {
+    const living = new Map(this.notables.getLiving().map((n) => [n.id, n]));
+    for (const person of this.people) {
+      const notable = living.get(person.id);
+      const existing = person.mesh.userData.notableBeacon as THREE.Mesh | undefined;
+      if (notable && !existing) {
+        const crest = makeDynastyBeacon(notable.generation ?? 1);
+        person.mesh.add(crest);
+        person.mesh.userData.notableBeacon = crest;
+      } else if (!notable && existing) {
+        person.mesh.remove(existing);
+        this.disposeTileSubtree(existing);
+        delete person.mesh.userData.notableBeacon;
+      }
+    }
+  }
+
   private resize(): void {
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
@@ -5272,6 +5309,13 @@ export class Game {
     this.monumentGroup.visible = this.tileGroup.visible;
     if (this.eraMonument && this.monumentGroup.visible) {
       updateEraMonument(this.eraMonument, time);
+    }
+    for (const person of this.people) {
+      const beacon = person.mesh.userData.notableBeacon as THREE.Mesh | undefined;
+      if (beacon) {
+        beacon.rotation.y = time * 1.4;
+        beacon.position.y = 0.66 + Math.sin(time * 2.8 + person.phase) * 0.045;
+      }
     }
     this.celebrations.group.visible = this.tileGroup.visible;
     this.celebrations.update(dt, time);

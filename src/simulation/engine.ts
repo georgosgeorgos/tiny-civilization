@@ -146,7 +146,7 @@ export class SimulationEngine {
     const maintenance = this.totalBuildings(inputs.buildings) * 0.08 * (1 - infrastructure * 0.16);
     const annualFlow = {
       food: foodProduction - foodNeed - spoilage,
-      wood: inputs.annualProduction.wood * innovationRules.extraction - maintenance,
+      wood: inputs.annualProduction.wood * innovationRules.extraction * this.state.ecology.forest - maintenance,
       gold: inputs.annualProduction.gold * innovationRules.trade * innovationRules.extraction - maintenance * 0.35,
     };
     const storage = this.storageCapacity(inputs);
@@ -206,8 +206,9 @@ export class SimulationEngine {
     // Better-connected settlements move and preserve staples more reliably, without tracking every cart.
     const spoilage = this.state.stores.food * 0.022 * yearPart * (1 - infrastructure * 0.48) * (1 - institutionRules.spoilageProtection);
     const maintenance = this.totalBuildings(inputs.buildings) * 0.08 * yearPart * (1 - infrastructure * 0.16);
+    const thermalStress = Math.max(0, Math.abs(climate.temperature) - 0.58) * 0.18;
     const cropTarget = clamp01(
-      0.58 + this.state.ecology.soil * 0.25 + climate.rainfall * 0.28 - (inputs.disruption === "drought" ? 0.38 : 0) - (inputs.disruption === "flood" ? 0.16 : 0),
+      0.58 + this.state.ecology.soil * 0.25 + climate.rainfall * 0.28 - thermalStress - (inputs.disruption === "drought" ? 0.38 : 0) - (inputs.disruption === "flood" ? 0.16 : 0),
     );
     this.state.cropHealth += (cropTarget - this.state.cropHealth) * Math.min(1, stepDays * 0.1);
     const production = {

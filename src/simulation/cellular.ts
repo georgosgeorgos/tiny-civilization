@@ -199,18 +199,21 @@ export class CellularEcology {
         let nFish = 0;
         let nWater = 0;
         let nMinerals = 0;
+        let nDisease = 0;
         for (let k = 0; k < nCount; k += 1) {
           const nb = NEIGHBOR_INDEX[base + k]!;
           nForest += forest[nb]!;
           nFish += fish[nb]!;
           nWater += water[nb]!;
           nMinerals += minerals[nb]!;
+          nDisease += disease[nb]!;
         }
         const invCount = 1 / nCount;
         nForest *= invCount;
         nFish *= invCount;
         nWater *= invCount;
         nMinerals *= invCount;
+        nDisease *= invCount;
 
         const coast = IS_COAST[i]!;
         const suitability = suitabilityArr[i]!;
@@ -234,17 +237,22 @@ export class CellularEcology {
         soilNext[i] = clamp(curSoil + dt * ((0.022 * nForest + 0.012 * suitability + stewardship * 0.012 + pSoil) * soilLogistic + Math.max(0, 0.8 - curSoil) * 0.045 - farmPressure * (0.32 + suitability) - disaster * (1 - resilience * 0.28) - localSettlement * 0.018));
         forestNext[i] = clamp(curForest + dt * ((0.03 * curSoil * (1 - localSettlement) + 0.04 * (nForest - curForest) + stewardship * 0.009 + pForest) * forestLogistic + (use === 0 ? 0.006 * (1 - curForest) : 0) - woodPressure * 0.8 - (disruption === "wildfire" ? 0.24 * (1 - resilience * 0.3) : 0)));
         const fishPractice = pFish * (coast ? 1 : 0.5);
-        fishNext[i] = clamp(curFish + dt * ((0.028 * coast + 0.018 * (nFish - curFish) + stewardship * 0.006 + fishPractice) * fishLogistic - fishPressure * (0.4 + coast * 0.7) + (disruption === "storm" ? 0.015 : 0)));
+        // Farm & mine runoff gently stresses coastal fisheries; forest canopy retains watershed moisture.
+        const runoff = (farmPressure * 0.035 + minePressure * 0.06) * coast;
+        const canopyDrought = drought * (1 + (1 - curForest) * 0.22);
+        fishNext[i] = clamp(curFish + dt * ((0.028 * coast + 0.018 * (nFish - curFish) + stewardship * 0.006 + fishPractice) * fishLogistic - fishPressure * (0.4 + coast * 0.7) - runoff + (disruption === "storm" ? 0.015 : 0)));
         waterNext[i] = clamp(curWater + dt * (
-          (0.024 * suitability + 0.065 * (nWater - curWater) + coast * 0.028 + stewardship * 0.006 + pWater) * waterLogistic -
-          farmPressure * (0.16 + suitability * 0.18) + rainfall * 0.025 - drought * 0.18 - localSettlement * 0.011
+          (0.024 * suitability + 0.012 * curForest + 0.065 * (nWater - curWater) + coast * 0.028 + stewardship * 0.006 + pWater) * waterLogistic -
+          farmPressure * (0.16 + suitability * 0.18) + rainfall * 0.025 - canopyDrought * 0.18 - localSettlement * 0.011
         ));
         // Geological seams neither regrow to 100% overnight nor vanish instantly:
         // unmined cells slowly drift toward a natural baseline while active mines draw them down over centuries.
         const mineralDrift = use !== LAND_USE.mine ? (0.72 - curMinerals) * 0.00025 : 0;
         mineralsNext[i] = clamp(curMinerals + dt * (mineralDrift + 0.004 * (nMinerals - curMinerals) - minePressure * (0.025 + suitability * 0.02)));
+        // Spatial contagion diffuses and amplifies disease across dense, flooded neighboring cells.
+        const contagion = 0.02 * (nDisease - curDisease) * (0.4 + localSettlement * 0.8 + flood * 0.5) + nDisease * localSettlement * 0.012;
         diseaseNext[i] = clamp(curDisease + dt * (
-          localSettlement * (0.035 + (1 - curWater) * 0.05) + flood * 0.035 + diseaseImport * 0.12 + pDisease -
+          localSettlement * (0.035 + (1 - curWater) * 0.05) + flood * 0.035 + diseaseImport * 0.12 + contagion + pDisease -
           curDisease * (0.06 + cooperation * 0.025 + resilience * 0.018)
         ));
         settlementNext[i] = clamp(localSettlement + dt * (buildingHere * (1.12 + cooperation * 0.45) - (1 - suitability) * 0.015 - disaster * 0.09));

@@ -199,3 +199,69 @@ export function disposeEraMonument(monument: THREE.Group): void {
     }
   });
 }
+
+/**
+ * Build a permanent 3D relic placed around the Era Monument's perimeter
+ * when a historical dilemma decree is enacted, making past choices visible in-world.
+ */
+export function makeDilemmaRelic(key: string, slotIndex: number): THREE.Group {
+  const relic = new THREE.Group();
+  relic.userData.dilemmaRelic = key;
+  const angle = (slotIndex / 6) * Math.PI * 2 + 0.4;
+  const radius = 0.68;
+  relic.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xbcb3a2, roughness: 0.85, flatShading: true });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xe6bf65, roughness: 0.35, metalness: 0.6, flatShading: true });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x3fa364, roughness: 0.78, flatShading: true });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6f4b2f, roughness: 0.9, flatShading: true });
+  const glowMat = new THREE.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xff9438, emissiveIntensity: 1.3, roughness: 0.3 });
+
+  if (key === "grove-stewardship" || key === "closed-loop-oath") {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.28, 5), woodMat);
+    trunk.position.y = 0.14;
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 6), leafMat);
+    crown.position.y = 0.38;
+    relic.add(trunk, crown);
+  } else if (key === "sky-reckoning" || key === "open-telemetry") {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.32, 6), stoneMat);
+    post.position.y = 0.16;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.018, 6, 12), goldMat);
+    ring.position.y = 0.36;
+    ring.userData.spinSlow = true;
+    relic.add(post, ring);
+  } else if (key === "common-granary" || key === "oral-annals") {
+    const stele = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.1), stoneMat);
+    stele.position.y = 0.18;
+    const cap = new THREE.Mesh(new THREE.OctahedronGeometry(0.07, 0), goldMat);
+    cap.position.y = 0.41;
+    relic.add(stele, cap);
+  } else {
+    // Brazier / bonfire / harbor beacon relic
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.07, 0.16, 6), stoneMat);
+    bowl.position.y = 0.08;
+    const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), glowMat);
+    flame.position.y = 0.21;
+    flame.userData.pulseBeacon = true;
+    relic.add(bowl, flame);
+  }
+  return relic;
+}
+
+/** Subtle floating heraldic diamond crest worn above living Notable Citizens on the 3D island. */
+export function makeDynastyBeacon(generation = 1): THREE.Mesh {
+  const color = generation > 1 ? 0x7ce0c2 : 0xf2cf74;
+  const mat = new THREE.MeshStandardMaterial({
+    color,
+    emissive: color,
+    emissiveIntensity: 0.9,
+    roughness: 0.25,
+    metalness: 0.45,
+    flatShading: true,
+  });
+  const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), mat);
+  crest.scale.set(0.85, 1.35, 0.85);
+  crest.position.y = 0.66;
+  crest.userData.notableBeacon = true;
+  return crest;
+}

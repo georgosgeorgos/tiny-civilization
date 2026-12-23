@@ -5,6 +5,7 @@ import type { Demographics } from "./population.ts";
 import type { Society } from "./game-types";
 import type { NotableCitizen } from "./notables";
 import { ERA_MONUMENT_TITLES, EVOLUTION_ERAS } from "./era-progress.ts";
+import { politicalSummary } from "./simulation/institutions.ts";
 import { simulateAlternateHistory, WHAT_IF_POLICIES, type BranchComparison, type WhatIfPolicyId } from "./timeline-lab";
 
 export type NeighborSummary = {
@@ -461,6 +462,7 @@ export class ObserverPanel {
       </div>
       <div class="panel-card">
         <div class="panel-card-title">Institutions (Legitimacy ${Math.round(snap.institutions.legitimacy * 100)}%)</div>
+        <div class="muted-note" style="margin-bottom:6px">${esc(politicalSummary(snap.institutions))}</div>
         <div class="pill-wrap">${institutions}</div>
         <div class="panel-card-title" style="margin-top:10px">Innovations</div>
         <div class="pill-wrap">${innovations}</div>

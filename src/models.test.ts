@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
 import { makeBuilding } from "./models.ts";
-import { EVOLUTION_ERAS, makeEraMonument } from "./era-monuments.ts";
+import { EVOLUTION_ERAS, makeDilemmaRelic, makeDynastyBeacon, makeEraMonument } from "./era-monuments.ts";
 import { makeTradeBoat } from "./trade-ships.ts";
 import { disposeObject3D } from "./dispose.ts";
 
@@ -26,6 +26,16 @@ test("makeTradeBoat builds merchant vessel with cargo, wake, and night lantern",
   assert.ok(boat.userData.cargo);
   assert.ok(boat.userData.wake);
   assert.ok(boat.userData.lantern);
+});
+
+test("makeDilemmaRelic and makeDynastyBeacon construct valid 3D world drama meshes", () => {
+  const relic = makeDilemmaRelic("grove-stewardship", 0);
+  assert.equal(relic.userData.dilemmaRelic, "grove-stewardship");
+  assert.ok(relic.children.length >= 2);
+
+  const beacon = makeDynastyBeacon(2);
+  assert.equal(beacon.userData.notableBeacon, true);
+  assert.ok(beacon.geometry);
 });
 
 test("disposeObject3D disposes non-shared resources and preserves skipped shared ones", () => {
