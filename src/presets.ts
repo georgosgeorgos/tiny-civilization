@@ -106,3 +106,33 @@ export function shareableUrlFromConfig(config: SimulationConfig, baseHref: strin
   url.hash = params.toString();
   return url.toString();
 }
+
+/** Build a clean bookmarkable `?seed=...` query URL that deterministically replays this world. */
+export function seedQueryUrlFromConfig(config: SimulationConfig, baseHref: string): string {
+  const url = new URL(baseHref);
+  url.hash = "";
+  url.search = new URLSearchParams({
+    seed: String(config.seed),
+    origin: config.origin,
+    archetype: config.archetype,
+    goal: config.goal,
+    resources: config.resources,
+    temperament: config.temperament,
+    technology: config.technology,
+    style: config.visualStyle,
+    speed: String(config.speed),
+  }).toString();
+  return url.toString();
+}
+
+/** Extract a positive integer seed from `?seed=...` query string (or `#seed=...` hash fallback). */
+export function parseSeedParam(search: string, hash = ""): number | null {
+  const tryParse = (raw: string): number | null => {
+    const clean = raw.startsWith("?") || raw.startsWith("#") ? raw.slice(1) : raw;
+    const value = new URLSearchParams(clean).get("seed");
+    if (!value || !/^\d+$/.test(value.trim())) return null;
+    const parsed = Number.parseInt(value.trim(), 10);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+  };
+  return tryParse(search) ?? tryParse(hash);
+}

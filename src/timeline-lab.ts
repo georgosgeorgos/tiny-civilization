@@ -21,7 +21,7 @@ export const WHAT_IF_POLICIES: readonly WhatIfPolicy[] = [
 ];
 
 export type BranchOutcome = {
-  policy: WhatIfPolicyId;
+  policy: WhatIfPolicyId | "baseline";
   label: string;
   yearsSimulated: number;
   endYear: number;
@@ -131,7 +131,7 @@ function inputsForPolicy(snapshot: SimulationSnapshot, policy: WhatIfPolicyId | 
   };
 }
 
-function summarize(snapshot: SimulationSnapshot, policy: WhatIfPolicyId, label: string, yearsSimulated: number): BranchOutcome {
+function summarize(snapshot: SimulationSnapshot, policy: WhatIfPolicyId | "baseline", label: string, yearsSimulated: number): BranchOutcome {
   return {
     policy,
     label,
@@ -164,7 +164,8 @@ export function simulateAlternateHistory(
   if (!checkpoint.continuation) {
     throw new Error("Selected checkpoint is not portable; choose a recorded checkpoint.");
   }
-  const span = Math.max(5, Math.min(100, Math.round(years)));
+  const safeYears = Number.isFinite(years) ? years : 25;
+  const span = Math.max(5, Math.min(100, Math.round(safeYears)));
   const fromYear = Math.floor(checkpoint.elapsedDays / 12) + 1;
 
   const baseEngine = new SimulationEngine(1, checkpoint.stores, checkpoint.knowledge);
@@ -181,7 +182,7 @@ export function simulateAlternateHistory(
   return {
     fromYear,
     yearsSimulated: span,
-    baseline: summarize(baseEngine.snapshot, "austerity", "Steady Path", span),
+    baseline: summarize(baseEngine.snapshot, "baseline", "Steady Path", span),
     alternate: summarize(altEngine.snapshot, policy, policyDef?.label ?? policy, span),
   };
 }

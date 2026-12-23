@@ -86,7 +86,7 @@ export function buildSagaMarkdown(data: ObserverPanelData, meta: SagaMetadata): 
   }
 
   // Key Historical Dilemmas & Monument Relics
-  const dilemmaEvents = data.events.filter((e) => /decree|dilemma|council chose|oath|charter/i.test(e.message));
+  const dilemmaEvents = data.events.filter((e) => /decree|dilemma|council chose|council resolved|oath|charter/i.test(e.message));
   const relics = meta.monumentRelics ?? [];
   if (dilemmaEvents.length > 0 || relics.length > 0) {
     lines.push("## Key Historical Dilemmas & Monument Relics");

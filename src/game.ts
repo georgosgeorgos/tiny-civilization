@@ -68,7 +68,7 @@ import type { Capabilities, EvolutionEra } from "./simulation/evolution.ts";
 import { disposeEraMonument, ERA_MONUMENT_TITLES, makeDilemmaRelic, makeDynastyBeacon, makeEraMonument, updateEraMonument } from "./era-monuments";
 import { chooseCouncilAutoOption, pickNextDilemma, practiceFromDilemmaOption, type DilemmaOption, type HistoricalDilemma } from "./dilemmas";
 import { downloadPostcardPng } from "./postcard";
-import { shareableUrlFromConfig } from "./presets";
+import { seedQueryUrlFromConfig, shareableUrlFromConfig } from "./presets";
 import { NotableRegistry } from "./notables";
 import { advanceCelestialEvent, moonPhaseFromDays, rollCelestialEvent, type CelestialEventState } from "./celestial";
 import { CelebrationSystem } from "./celebration";
@@ -102,7 +102,7 @@ import { applyLocustDamage, resolveCatastropheDamage, rollCatastrophe } from "./
 import { AmbienceEngine } from "./ambience";
 import { buildNeighborSummaries, ObserverPanel } from "./observer-panel";
 import { parseWorldSave, PENDING_LOAD_STORAGE_KEY, serializeWorldSave, WORLD_SAVE_SCHEMA, type WorldSaveFile } from "./world-save";
-import { matchKeybinding, visibleShortcutsByGroup } from "./keybindings";
+import { matchKeybinding, shouldIgnoreShortcutTarget, visibleShortcutsByGroup } from "./keybindings";
 import { computeDemographics, type CatastropheState, type CivilizationGoal, type CommunicationLink, type Critter, type District, type ObservatoryView, type ObserverLens, type Person, type Society, type Tile, type TradeRoute, type WorldEvent } from "./game-types";
 
 
@@ -323,6 +323,7 @@ export class Game {
       },
       onFocusMonument: () => {
         if (this.eraMonument) {
+          if (this.observatoryView !== "world") this.setObservatoryView("world");
           this.frameObserver(this.monumentTarget, 28);
           const info = this.monumentEra ? ERA_MONUMENT_TITLES[this.monumentEra] : null;
           this.setHint(info ? `Visiting ${info.name} (${this.monumentEra} era landmark).` : "Visiting the civilization landmark.");
@@ -332,6 +333,7 @@ export class Game {
         const person = this.people.find((p) => p.id === personId);
         if (!person) return;
         this.cancelAutoTour();
+        if (this.observatoryView !== "world") this.setObservatoryView("world");
         const beaconTarget = person.mesh.position.clone().add(new THREE.Vector3(0, 1.35, 0));
         this.frameObserver(beaconTarget, 15);
         const beacon = person.mesh.userData.notableBeacon as THREE.Mesh | undefined;
@@ -352,6 +354,17 @@ export class Game {
           monumentRelics: this.monumentRelics,
         });
         this.setHint(`Exported World Chronicle Markdown for Year ${panelData.year} (Seed #${this.manifest.config.seed}).`);
+      },
+      onCopySeedLink: () => {
+        const shareUrl = seedQueryUrlFromConfig(this.manifest.config, window.location.href);
+        if (navigator.clipboard?.writeText) {
+          void navigator.clipboard.writeText(shareUrl).then(
+            () => this.setHint(`Copied Seed #${this.manifest.config.seed} link to clipboard.`),
+            () => this.setHint(`World Seed #${this.manifest.config.seed} link: ${shareUrl}`),
+          );
+        } else {
+          this.setHint(`World Seed #${this.manifest.config.seed} link: ${shareUrl}`);
+        }
       },
       onOpen: () => this.refreshHud(),
     });
@@ -1325,7 +1338,7 @@ export class Game {
 
   private isTyping(): boolean {
     const active = document.activeElement;
-    return active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement;
+    return active instanceof HTMLElement && shouldIgnoreShortcutTarget(active.tagName, active.isContentEditable);
   }
 
   private focusClickedTile(clientX: number, clientY: number): void {
@@ -5381,7 +5394,7 @@ export class Game {
         beacon.rotation.y = time * (highlighted ? 3.2 : 1.4);
         beacon.position.y = 0.66 + Math.sin(time * (highlighted ? 6.0 : 2.8) + person.phase) * (highlighted ? 0.08 : 0.045);
         const s = highlighted ? 1.45 + Math.sin(time * 9.0) * 0.2 : 1;
-        beacon.scale.setScalar(s);
+        beacon.scale.set(0.85 * s, 1.35 * s, 0.85 * s);
       }
     }
     this.celebrations.group.visible = this.tileGroup.visible;

@@ -184,6 +184,7 @@ export class ObserverPanel {
   private onFocusMonument?: () => void;
   private onFocusCitizen?: (personId: string) => void;
   private onDownloadSaga?: (data: ObserverPanelData) => void;
+  private onCopySeedLink?: () => void;
   private onOpen?: () => void;
 
   constructor(callbacks?: {
@@ -191,15 +192,24 @@ export class ObserverPanel {
     onFocusMonument?: () => void;
     onFocusCitizen?: (personId: string) => void;
     onDownloadSaga?: (data: ObserverPanelData) => void;
+    onCopySeedLink?: () => void;
     onOpen?: () => void;
   }) {
     this.onFocusSociety = callbacks?.onFocusSociety;
     this.onFocusMonument = callbacks?.onFocusMonument;
     this.onFocusCitizen = callbacks?.onFocusCitizen;
     this.onDownloadSaga = callbacks?.onDownloadSaga;
+    this.onCopySeedLink = callbacks?.onCopySeedLink;
     this.onOpen = callbacks?.onOpen;
     this.toggleBtn?.addEventListener("click", () => this.toggle());
     document.querySelector<HTMLButtonElement>("#close-trends")?.addEventListener("click", () => this.setOpen(false));
+    const copySeedBtn = document.querySelector<HTMLButtonElement>("#copy-seed-link");
+    copySeedBtn?.addEventListener("click", () => {
+      this.onCopySeedLink?.();
+      const prev = copySeedBtn.textContent ?? "Copy Seed";
+      copySeedBtn.textContent = "Copied!";
+      window.setTimeout(() => { copySeedBtn.textContent = prev; }, 1600);
+    });
     document.querySelector<HTMLButtonElement>("#export-chronicle-md")?.addEventListener("click", () => {
       if (this.lastData) this.onDownloadSaga?.(this.lastData);
     });
@@ -244,7 +254,9 @@ export class ObserverPanel {
       } else if (target.dataset.focusCitizen) {
         this.focusedCitizenId = target.dataset.focusCitizen;
         this.onFocusCitizen?.(target.dataset.focusCitizen);
-        this.render();
+        this.body?.querySelectorAll<HTMLElement>("[data-focus-citizen]").forEach((el) => {
+          el.classList.toggle("is-focused", el.dataset.focusCitizen === this.focusedCitizenId);
+        });
       } else if (target.dataset.focusMonument !== undefined) {
         this.onFocusMonument?.();
       } else if (target.dataset.downloadSaga !== undefined) {

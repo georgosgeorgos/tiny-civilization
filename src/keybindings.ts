@@ -62,6 +62,13 @@ export function matchKeybinding(key: string, code?: string): KeybindingAction | 
   return null;
 }
 
+/** True when keyboard focus is inside a form control or editable region, so global shortcuts stay out of the way. */
+export function shouldIgnoreShortcutTarget(tagName: string, isContentEditable: boolean): boolean {
+  if (isContentEditable) return true;
+  const upper = tagName.toUpperCase();
+  return upper === "INPUT" || upper === "TEXTAREA" || upper === "SELECT";
+}
+
 export function visibleShortcutsByGroup(group: KeybindingGroup): Array<{ displayKey: string; description: string }> {
   const base = group === "camera" ? [...POINTER_HINTS] : [];
   for (const def of KEY_BINDINGS) {
