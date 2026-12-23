@@ -69,6 +69,7 @@ export type WorldSaveFile = {
   dilemmas?: {
     seenIds: string[];
     nextYear: number;
+    monumentRelics?: string[];
   };
   camera: {
     target: [number, number, number];

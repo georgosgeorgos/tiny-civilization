@@ -6,7 +6,7 @@ import type { Society } from "./game-types";
 import type { NotableCitizen } from "./notables";
 import { ERA_MONUMENT_TITLES, EVOLUTION_ERAS } from "./era-progress.ts";
 import { politicalSummary } from "./simulation/institutions.ts";
-import { simulateAlternateHistory, WHAT_IF_POLICIES, type BranchComparison, type WhatIfPolicyId } from "./timeline-lab";
+import { buildCausalDiff, simulateAlternateHistory, WHAT_IF_POLICIES, type BranchComparison, type WhatIfPolicyId } from "./timeline-lab";
 
 export type NeighborSummary = {
   id: string;
@@ -120,12 +120,21 @@ function renderSparklineSvg(
 
   const startYear = years[0] ?? 1;
   const endYear = years[years.length - 1] ?? startYear;
-  const yearSpan = Math.max(1, endYear - startYear);
+  const xForYear = (year: number): number => {
+    if (count === 1) return padX + innerW / 2;
+    let hi = years.findIndex((y) => y >= year);
+    if (hi <= 0) return padX;
+    const lo = hi - 1;
+    const y0 = years[lo] ?? startYear;
+    const y1 = years[hi] ?? endYear;
+    const frac = y1 === y0 ? 0 : Math.max(0, Math.min(1, (year - y0) / (y1 - y0)));
+    return padX + ((lo + frac) / (count - 1)) * innerW;
+  };
   const markerSvg = (markers ?? [])
     .filter((m) => m.year >= startYear && m.year <= endYear)
     .slice(-10)
     .map((m) => {
-      const x = count === 1 ? padX + innerW / 2 : padX + ((m.year - startYear) / yearSpan) * innerW;
+      const x = xForYear(m.year);
       const xf = x.toFixed(1);
       return `<g class="trend-marker"><line x1="${xf}" y1="${padY}" x2="${xf}" y2="${padY + innerH}" stroke="${m.color}" stroke-width="1" stroke-dasharray="2 2" opacity="0.55" /><circle cx="${xf}" cy="${padY + 3}" r="2.6" fill="${m.color}"><title>Y${m.year}: ${esc(m.label)}</title></circle></g>`;
     })
@@ -599,9 +608,15 @@ export class ObserverPanel {
     const policyOptions = WHAT_IF_POLICIES
       .map((p) => `<option value="${p.id}"${p.id === this.whatIfPolicy ? " selected" : ""}>${esc(p.label)}</option>`)
       .join("");
+    const branchDiffPills = this.lastBranch
+      ? buildCausalDiff(this.lastBranch)
+          .map((p) => `<span class="diff-pill diff-${p.tone}"><b>${esc(p.label)}</b> ${esc(p.deltaText)}</span>`)
+          .join("")
+      : "";
     const branchHtml = this.lastBranch ? `
       <div class="whatif-result">
         <div class="whatif-title">Alternate History from Y${this.lastBranch.fromYear} (+${this.lastBranch.yearsSimulated} yr → Y${this.lastBranch.alternate.endYear})</div>
+        <div class="whatif-diff-pills">${branchDiffPills}</div>
         <div class="whatif-grid">
           <span></span><b>${esc(this.lastBranch.baseline.label)}</b><b>${esc(this.lastBranch.alternate.label)}</b>
           <span>Era</span><span>${esc(this.lastBranch.baseline.era)}</span><span class="whatif-hi">${esc(this.lastBranch.alternate.era)}</span>

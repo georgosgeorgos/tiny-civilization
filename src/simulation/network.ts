@@ -28,9 +28,26 @@ export type NetworkRegion = {
   healthProtection?: number;
   /** Technique names held by this region, for diffusion through trade. */
   techniques?: string[];
+  /** Institutional legitimacy (0-1), used for prestige-weighted cultural adoption. */
+  legitimacy?: number;
+  /** True when this region is currently under acute crisis (famine, pandemic, unrest). */
+  inCrisis?: boolean;
+  /** Cultural practice names held by this region, for selective adoption. */
+  practices?: readonly string[];
 };
 
-export type NetworkEffect = { food: number; wood: number; gold: number; knowledge: number; stability: number; migrants: number; culture: CultureTraits; diseaseImport: number; techniquesGained: string[] };
+export type NetworkEffect = {
+  food: number;
+  wood: number;
+  gold: number;
+  knowledge: number;
+  stability: number;
+  migrants: number;
+  culture: CultureTraits;
+  diseaseImport: number;
+  techniquesGained: string[];
+  practicesAdopted: string[];
+};
 export type NetworkConnection = "none" | "parley" | "trade";
 
 const hashPair = (a: string, b: string): number => {
@@ -40,7 +57,7 @@ const hashPair = (a: string, b: string): number => {
   return (h & 0x7fffffff) / 0x7fffffff;
 };
 
-const blank = (): NetworkEffect => ({ food: 0, wood: 0, gold: 0, knowledge: 0, stability: 0, migrants: 0, culture: { cooperation: 0, curiosity: 0, mobility: 0, stewardship: 0, resilience: 0 }, diseaseImport: 0, techniquesGained: [] });
+const blank = (): NetworkEffect => ({ food: 0, wood: 0, gold: 0, knowledge: 0, stability: 0, migrants: 0, culture: { cooperation: 0, curiosity: 0, mobility: 0, stewardship: 0, resilience: 0 }, diseaseImport: 0, techniquesGained: [], practicesAdopted: [] });
 
 /**
  * Resource exchange, cultural diffusion and migration emerge from proximity
@@ -108,10 +125,28 @@ export function exchangeRegions(
 
       const fromCulture = from.culture ?? { cooperation: 0.5, curiosity: 0.5, mobility: 0.5, stewardship: 0.5, resilience: 0.5 };
       const toCulture = to.culture ?? { cooperation: 0.5, curiosity: 0.5, mobility: 0.5, stewardship: 0.5, resilience: 0.5 };
-      for (const trait of Object.keys(fromCulture) as (keyof CultureTraits)[]) {
-        const diffusion = (fromCulture[trait] - toCulture[trait]) * strength * 0.12;
-        fromEffect.culture[trait] -= diffusion;
-        toEffect.culture[trait] += diffusion;
+      const fromPrestige = Math.max(0, Math.min(1, ((from.legitimacy ?? from.stability) + from.stability) * 0.5));
+      const toPrestige = Math.max(0, Math.min(1, ((to.legitimacy ?? to.stability) + to.stability) * 0.5));
+      const fromCrisis = Boolean(from.inCrisis) || from.stability < 0.35 || (from.diseaseRisk ?? 0) > 0.55;
+      const toCrisis = Boolean(to.inCrisis) || to.stability < 0.35 || (to.diseaseRisk ?? 0) > 0.55;
+
+      if (fromCrisis || toCrisis || mode === "parley") {
+        // Crisis or guarded parley drives cultural divergence (schismogenesis) rather than homogenization.
+        for (const trait of Object.keys(fromCulture) as (keyof CultureTraits)[]) {
+          const gap = fromCulture[trait] - toCulture[trait];
+          const diverge = gap * strength * 0.08;
+          fromEffect.culture[trait] += diverge;
+          toEffect.culture[trait] -= diverge;
+        }
+        if (fromCrisis) fromEffect.culture.resilience += strength * 0.03;
+        if (toCrisis) toEffect.culture.resilience += strength * 0.03;
+      } else {
+        // Peaceful trade uses prestige-asymmetric transmission: higher-legitimacy societies exert stronger pull.
+        for (const trait of Object.keys(fromCulture) as (keyof CultureTraits)[]) {
+          const gap = fromCulture[trait] - toCulture[trait];
+          toEffect.culture[trait] += gap * strength * 0.12 * (0.65 + fromPrestige * 0.7);
+          fromEffect.culture[trait] -= gap * strength * 0.12 * (0.65 + toPrestige * 0.7);
+        }
       }
 
       if (mode === "trade") {
@@ -143,6 +178,27 @@ export function exchangeRegions(
         for (const tech of to.techniques) {
           if (!from.techniques.includes(tech) && strength * 0.03 * fromCuriosity * years > Math.abs(hashPair(to.id, tech))) {
             fromEffect.techniquesGained.push(tech);
+          }
+        }
+      }
+      // Selective practice adoption: societies adopt practices from notably more legitimate/successful trade partners.
+      if (mode === "trade" && from.practices && to.practices) {
+        const fromCuriosity = from.culture?.curiosity ?? 0.5;
+        const toCuriosity = to.culture?.curiosity ?? 0.5;
+        if (fromPrestige > toPrestige + 0.08 && !fromCrisis) {
+          const gate = strength * (fromPrestige - toPrestige + 0.35) * (0.5 + toCuriosity) * Math.max(0.25, years);
+          for (const practice of from.practices) {
+            if (!to.practices.includes(practice) && !toEffect.practicesAdopted.includes(practice) && gate > hashPair(from.id, `p:${practice}`)) {
+              toEffect.practicesAdopted.push(practice);
+            }
+          }
+        }
+        if (toPrestige > fromPrestige + 0.08 && !toCrisis) {
+          const gate = strength * (toPrestige - fromPrestige + 0.35) * (0.5 + fromCuriosity) * Math.max(0.25, years);
+          for (const practice of to.practices) {
+            if (!from.practices.includes(practice) && !fromEffect.practicesAdopted.includes(practice) && gate > hashPair(to.id, `p:${practice}`)) {
+              fromEffect.practicesAdopted.push(practice);
+            }
           }
         }
       }

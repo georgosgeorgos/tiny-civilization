@@ -2,6 +2,7 @@ import { SimulationEngine } from "./simulation/engine.ts";
 import type { EvolutionEra } from "./simulation/evolution.ts";
 import type { SimulationInputs, SimulationSnapshot } from "./simulation/types.ts";
 import type { Origin } from "./config.ts";
+import { EVOLUTION_ERAS } from "./era-progress.ts";
 import { emptyCounts } from "./ai.ts";
 
 export type WhatIfPolicyId = "stewardship" | "trade" | "expansion" | "austerity";
@@ -29,6 +30,7 @@ export type BranchOutcome = {
   knowledge: number;
   health: number;
   stability: number;
+  legitimacy: number;
   soil: number;
   forest: number;
   food: number;
@@ -140,6 +142,7 @@ function summarize(snapshot: SimulationSnapshot, policy: WhatIfPolicyId, label: 
     knowledge: Math.round(snapshot.knowledge),
     health: Math.round(snapshot.health * 100),
     stability: Math.round(snapshot.stability * 100),
+    legitimacy: Math.round(snapshot.institutions.legitimacy * 100),
     soil: Math.round(snapshot.ecology.soil * 100),
     forest: Math.round(snapshot.ecology.forest * 100),
     food: Math.round(snapshot.stores.food),
@@ -181,4 +184,39 @@ export function simulateAlternateHistory(
     baseline: summarize(baseEngine.snapshot, "austerity", "Steady Path", span),
     alternate: summarize(altEngine.snapshot, policy, policyDef?.label ?? policy, span),
   };
+}
+
+export type CausalDiffPill = {
+  label: string;
+  deltaText: string;
+  tone: "pos" | "neg" | "neutral";
+};
+
+function signedDelta(diff: number, suffix = ""): { deltaText: string; tone: "pos" | "neg" | "neutral" } {
+  if (diff > 0) return { deltaText: `+${diff}${suffix}`, tone: "pos" };
+  if (diff < 0) return { deltaText: `${diff}${suffix}`, tone: "neg" };
+  return { deltaText: `±0${suffix}`, tone: "neutral" };
+}
+
+/** Build crisp causal delta pills comparing an alternate-history fork against baseline. */
+export function buildCausalDiff(comparison: BranchComparison): CausalDiffPill[] {
+  const { baseline, alternate } = comparison;
+  const canopy = signedDelta(alternate.forest - baseline.forest, "%");
+  const popCap = signedDelta(alternate.populationCapacity - baseline.populationCapacity);
+  const legitimacy = signedDelta(alternate.legitimacy - baseline.legitimacy, "%");
+  const baseEraIdx = EVOLUTION_ERAS.indexOf(baseline.era);
+  const altEraIdx = EVOLUTION_ERAS.indexOf(alternate.era);
+  const eraPill: CausalDiffPill = baseline.era === alternate.era
+    ? { label: "Era", deltaText: `Same (${alternate.era})`, tone: "neutral" }
+    : {
+        label: "Era",
+        deltaText: `${baseline.era} → ${alternate.era}`,
+        tone: altEraIdx > baseEraIdx ? "pos" : "neg",
+      };
+  return [
+    { label: "Canopy", ...canopy },
+    { label: "Pop Cap", ...popCap },
+    { label: "Legitimacy", ...legitimacy },
+    eraPill,
+  ];
 }

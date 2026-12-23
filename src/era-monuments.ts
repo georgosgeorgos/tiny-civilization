@@ -211,19 +211,17 @@ export function makeDilemmaRelic(key: string, slotIndex: number): THREE.Group {
   const radius = 0.68;
   relic.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
 
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xbcb3a2, roughness: 0.85, flatShading: true });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xe6bf65, roughness: 0.35, metalness: 0.6, flatShading: true });
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x3fa364, roughness: 0.78, flatShading: true });
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6f4b2f, roughness: 0.9, flatShading: true });
-  const glowMat = new THREE.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xff9438, emissiveIntensity: 1.3, roughness: 0.3 });
-
   if (key === "grove-stewardship" || key === "closed-loop-oath") {
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x6f4b2f, roughness: 0.9, flatShading: true });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x3fa364, roughness: 0.78, flatShading: true });
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.28, 5), woodMat);
     trunk.position.y = 0.14;
     const crown = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 6), leafMat);
     crown.position.y = 0.38;
     relic.add(trunk, crown);
   } else if (key === "sky-reckoning" || key === "open-telemetry") {
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xbcb3a2, roughness: 0.85, flatShading: true });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xe6bf65, roughness: 0.35, metalness: 0.6, flatShading: true });
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.32, 6), stoneMat);
     post.position.y = 0.16;
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.018, 6, 12), goldMat);
@@ -231,6 +229,8 @@ export function makeDilemmaRelic(key: string, slotIndex: number): THREE.Group {
     ring.userData.spinSlow = true;
     relic.add(post, ring);
   } else if (key === "common-granary" || key === "oral-annals") {
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xbcb3a2, roughness: 0.85, flatShading: true });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xe6bf65, roughness: 0.35, metalness: 0.6, flatShading: true });
     const stele = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.1), stoneMat);
     stele.position.y = 0.18;
     const cap = new THREE.Mesh(new THREE.OctahedronGeometry(0.07, 0), goldMat);
@@ -238,6 +238,8 @@ export function makeDilemmaRelic(key: string, slotIndex: number): THREE.Group {
     relic.add(stele, cap);
   } else {
     // Brazier / bonfire / harbor beacon relic
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xbcb3a2, roughness: 0.85, flatShading: true });
+    const glowMat = new THREE.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xff9438, emissiveIntensity: 1.3, roughness: 0.3 });
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.07, 0.16, 6), stoneMat);
     bowl.position.y = 0.08;
     const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), glowMat);

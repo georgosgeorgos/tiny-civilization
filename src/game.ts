@@ -1036,6 +1036,7 @@ export class Game {
       dilemmas: {
         seenIds: [...this.seenDilemmas],
         nextYear: this.nextDilemmaYear,
+        monumentRelics: [...this.monumentRelics],
       },
       camera: {
         target: [this.controls.target.x, this.controls.target.y, this.controls.target.z],
@@ -1156,10 +1157,14 @@ export class Game {
       this.celestialEvent = null;
       this.lastCelestialEventDay = -300;
     }
+    this.monumentRelics.length = 0;
     if (save.dilemmas) {
       this.seenDilemmas.clear();
       for (const id of save.dilemmas.seenIds) this.seenDilemmas.add(id);
       this.nextDilemmaYear = save.dilemmas.nextYear;
+      if (Array.isArray(save.dilemmas.monumentRelics)) {
+        this.monumentRelics.push(...save.dilemmas.monumentRelics.slice(0, 6));
+      }
     } else {
       this.seenDilemmas.clear();
       this.nextDilemmaYear = yearFromDays(this.simDays) + 8;
@@ -1787,6 +1792,7 @@ export class Game {
     mesh.visible = visible;
     person.mesh = mesh;
     this.peopleGroup.add(mesh);
+    if (this.notables.findById(person.id)) this.syncNotableBeacons();
   }
 
   private spawnOne(tile: Tile, role: PersonRole, index = 0, tribe = false, inherit = false): void {
@@ -3897,6 +3903,9 @@ export class Game {
       diseaseRisk: playerSim.ecology.disease,
       healthProtection: playerHealthProtection,
       techniques: [...playerSim.innovations.techniques],
+      legitimacy: playerSim.institutions.legitimacy,
+      inCrisis: Boolean(playerSim.pandemic && !playerSim.pandemic.resolved) || playerSim.stability < 0.35,
+      practices: playerSim.culture.practices.map((p) => p.name),
     }];
     for (const society of this.societies.values()) {
       const [q, r] = society.islandId.split(",").map(Number);
@@ -3921,6 +3930,9 @@ export class Game {
         diseaseRisk: regionDisease,
         healthProtection: regionHP,
         techniques: regionSnap ? [...regionSnap.innovations.techniques] : [],
+        legitimacy: regionSnap?.institutions.legitimacy ?? society.mood / 100,
+        inCrisis: Boolean(regionSnap?.pandemic && !regionSnap.pandemic.resolved) || society.mood < 35,
+        practices: society.culture.practices.map((p) => p.name),
       });
     }
     const effects = exchangeRegions(regions, years, (from, to) => this.networkConnection(from, to));
@@ -3934,6 +3946,17 @@ export class Game {
       this.culturalInfluence = this.blendCultureInfluence(this.culturalInfluence, playerEffect.culture);
       this.playerDiseaseImport = playerEffect.diseaseImport;
       this.applyGainedTechniques(playerEffect.techniquesGained, "player");
+      for (const name of playerEffect.practicesAdopted) {
+        if (!playerSim.culture.practices.some((p) => p.name === name)) {
+          this.simulation.addPractice({
+            id: `p-adopt-player-${name}-${Math.floor(this.simDays)}`,
+            name,
+            effects: { soil: 0.01, forest: 0.01, food: 0.01, water: 0, knowledge: 0.015, stability: 0.01 },
+            parentId: null,
+            discoveredDay: this.simDays,
+          });
+        }
+      }
     }
     for (const society of this.societies.values()) {
       const effect = effects.get(society.islandId);
@@ -3946,6 +3969,17 @@ export class Game {
       society.culturalInfluence = this.blendCultureInfluence(society.culturalInfluence, effect.culture);
       this.societyDiseaseImport.set(society.islandId, effect.diseaseImport);
       this.applyGainedTechniques(effect.techniquesGained, society.islandId);
+      for (const name of effect.practicesAdopted) {
+        if (!society.culture.practices.some((p) => p.name === name)) {
+          society.culture.practices.push({
+            id: `p-adopt-${society.islandId}-${name}-${Math.floor(this.simDays)}`,
+            name,
+            effects: { soil: 0.01, forest: 0.01, food: 0.01, water: 0, knowledge: 0.015, stability: 0.01 },
+            parentId: null,
+            discoveredDay: this.simDays,
+          });
+        }
+      }
     }
     this.reconcileCommunicationLinks(regions);
     const origins = regions.filter((region) => (effects.get(region.id)?.migrants ?? 0) < 0);
