@@ -6,7 +6,7 @@ import { emptyCounts } from "../ai.ts";
 import { computeEraProgress, EVOLUTION_ERAS } from "../era-progress.ts";
 import { NotableRegistry } from "../notables.ts";
 import { advanceCelestialEvent, moonPhaseFromDays, rollCelestialEvent, type CelestialEventState } from "../celestial.ts";
-import { chooseCouncilAutoOption, pickNextDilemma } from "../dilemmas.ts";
+import { chooseCouncilAutoOption, pickNextDilemma, practiceFromDilemmaOption } from "../dilemmas.ts";
 import { buildSagaMarkdown } from "../saga-export.ts";
 import { SeededRandom } from "./random.ts";
 import type { SimulationInputs, SimulationSnapshot } from "./types.ts";
@@ -125,7 +125,10 @@ function runPresetDecades(preset: WorldPreset, years = 50): {
       );
       if (dilemma) {
         seenDilemmas.add(dilemma.id);
-        chooseCouncilAutoOption(dilemma, snap.culture.traits, "balanced");
+        const picked = chooseCouncilAutoOption(dilemma, snap.culture.traits, "balanced");
+        if (picked.effects.knowledge) engine.addKnowledge(picked.effects.knowledge);
+        const practice = practiceFromDilemmaOption(picked, snap.elapsedDays);
+        if (practice) engine.addPractice(practice);
         dilemmasResolved += 1;
       }
     }

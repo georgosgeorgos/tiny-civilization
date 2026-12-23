@@ -12,6 +12,7 @@ import type { CelestialEventState } from "./celestial";
 
 export const WORLD_SAVE_SCHEMA = "tiny-civilization.save/v1" as const;
 export const QUICK_SAVE_STORAGE_KEY = "tiny-civilization.quicksave.v1";
+export const PENDING_LOAD_STORAGE_KEY = "tiny-civilization.pending-load.v1";
 
 export type SavedPerson = {
   id: string;

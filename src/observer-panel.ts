@@ -4,7 +4,8 @@ import type { EvolutionEra } from "./simulation/evolution.ts";
 import type { Demographics } from "./population.ts";
 import type { Society } from "./game-types";
 import type { NotableCitizen } from "./notables";
-import { ERA_MONUMENT_TITLES, EVOLUTION_ERAS } from "./era-monuments";
+import { ERA_MONUMENT_TITLES, EVOLUTION_ERAS } from "./era-progress.ts";
+import { simulateAlternateHistory, WHAT_IF_POLICIES, type BranchComparison, type WhatIfPolicyId } from "./timeline-lab";
 
 export type NeighborSummary = {
   id: string;
@@ -142,6 +143,9 @@ export class ObserverPanel {
   private filter: ChronicleFilter = "all";
   private open = false;
   private lastData: ObserverPanelData | null = null;
+  private scrubIndex: number | null = null;
+  private whatIfPolicy: WhatIfPolicyId = "stewardship";
+  private lastBranch: BranchComparison | null = null;
   private onFocusSociety?: (societyId: string) => void;
   private onFocusMonument?: () => void;
   private onFocusCitizen?: (personId: string) => void;
@@ -195,7 +199,7 @@ export class ObserverPanel {
       });
     });
     this.body?.addEventListener("click", (event) => {
-      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-focus-society], [data-chronicle-filter], [data-focus-monument], [data-focus-citizen], [data-download-saga]");
+      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-focus-society], [data-chronicle-filter], [data-focus-monument], [data-focus-citizen], [data-download-saga], [data-run-whatif]");
       if (!target) return;
       if (target.dataset.focusSociety) {
         this.onFocusSociety?.(target.dataset.focusSociety);
@@ -205,9 +209,25 @@ export class ObserverPanel {
         this.onFocusMonument?.();
       } else if (target.dataset.downloadSaga !== undefined) {
         if (this.lastData) this.onDownloadSaga?.(this.lastData);
+      } else if (target.dataset.runWhatif !== undefined) {
+        this.runWhatIfBranch();
       } else if (target.dataset.chronicleFilter) {
         this.filter = target.dataset.chronicleFilter as ChronicleFilter;
         this.render();
+      }
+    });
+    this.body?.addEventListener("input", (event) => {
+      const target = event.target as HTMLInputElement | null;
+      if (target?.id === "history-scrubber") {
+        this.scrubIndex = Number(target.value);
+        this.lastBranch = null;
+        this.render();
+      }
+    });
+    this.body?.addEventListener("change", (event) => {
+      const target = event.target as HTMLSelectElement | null;
+      if (target?.id === "whatif-policy") {
+        this.whatIfPolicy = target.value as WhatIfPolicyId;
       }
     });
   }
@@ -397,7 +417,7 @@ export class ObserverPanel {
       ? data.notables
           .map((n) => `
             <button type="button" class="notable-row" data-focus-citizen="${esc(n.id)}">
-              <div class="notable-head"><strong>${esc(n.name)}</strong><span>${esc(n.title)} · age ${n.age}</span></div>
+              <div class="notable-head"><strong>${esc(n.name)}${n.house ? ` <em class="house-tag">${esc(n.house)}${(n.generation ?? 1) > 1 ? ` · Gen ${n.generation}` : ""}</em>` : ""}</strong><span>${esc(n.title)} · age ${n.age}</span></div>
               <div class="notable-story">${esc(n.story)}</div>
             </button>
           `)
@@ -518,6 +538,35 @@ export class ObserverPanel {
       })
       .join("");
 
+    const cps = data.checkpoints;
+    const maxIdx = Math.max(0, cps.length - 1);
+    const activeIdx = this.scrubIndex === null ? maxIdx : Math.max(0, Math.min(maxIdx, this.scrubIndex));
+    const activeCp = cps[activeIdx];
+    const scrubbedSnap = activeCp?.snapshot ?? data.snapshot;
+    const scrubbedYear = activeCp?.year ?? data.year;
+    const scrubbedPop = scrubbedSnap.demographics.children + scrubbedSnap.demographics.adults + scrubbedSnap.demographics.elders;
+    const causalEvents = data.events
+      .filter((e) => Math.abs(e.year - scrubbedYear) <= 1)
+      .slice(-3)
+      .map((e) => `<li><span class="feed-time">Y${e.year}</span> ${esc(e.message)}</li>`)
+      .join("");
+    const policyOptions = WHAT_IF_POLICIES
+      .map((p) => `<option value="${p.id}"${p.id === this.whatIfPolicy ? " selected" : ""}>${esc(p.label)}</option>`)
+      .join("");
+    const branchHtml = this.lastBranch ? `
+      <div class="whatif-result">
+        <div class="whatif-title">Alternate History from Y${this.lastBranch.fromYear} (+${this.lastBranch.yearsSimulated} yr → Y${this.lastBranch.alternate.endYear})</div>
+        <div class="whatif-grid">
+          <span></span><b>${esc(this.lastBranch.baseline.label)}</b><b>${esc(this.lastBranch.alternate.label)}</b>
+          <span>Era</span><span>${esc(this.lastBranch.baseline.era)}</span><span class="whatif-hi">${esc(this.lastBranch.alternate.era)}</span>
+          <span>Pop Cap</span><span>${this.lastBranch.baseline.populationCapacity}</span><span class="whatif-hi">${this.lastBranch.alternate.populationCapacity}</span>
+          <span>Knowledge</span><span>${this.lastBranch.baseline.knowledge}</span><span class="whatif-hi">${this.lastBranch.alternate.knowledge}</span>
+          <span>Soil / Forest</span><span>${this.lastBranch.baseline.soil}% / ${this.lastBranch.baseline.forest}%</span><span class="whatif-hi">${this.lastBranch.alternate.soil}% / ${this.lastBranch.alternate.forest}%</span>
+          <span>Health / Stab</span><span>${this.lastBranch.baseline.health}% / ${this.lastBranch.baseline.stability}%</span><span class="whatif-hi">${this.lastBranch.alternate.health}% / ${this.lastBranch.alternate.stability}%</span>
+        </div>
+      </div>
+    ` : "";
+
     this.body.innerHTML = `
       <div class="panel-card">
         <div class="monument-banner">
@@ -531,10 +580,32 @@ export class ObserverPanel {
         <div class="era-journey">${journeyStrip}</div>
       </div>
       <div class="panel-card">
+        <div class="panel-card-title">History Scrubber &amp; What-If Lab · Y${scrubbedYear}</div>
+        ${cps.length > 1 ? `<input id="history-scrubber" class="history-scrubber" type="range" min="0" max="${maxIdx}" value="${activeIdx}" aria-label="Scrub historical checkpoint year" />` : ""}
+        <div class="scrub-summary"><b>${esc(scrubbedSnap.era)}</b> · ${scrubbedPop} people · Food ${Math.floor(scrubbedSnap.stores.food)} · Knowledge ${Math.round(scrubbedSnap.knowledge)} · Soil ${Math.round(scrubbedSnap.ecology.soil * 100)}%</div>
+        ${causalEvents ? `<ul class="epoch-highlights">${causalEvents}</ul>` : ""}
+        <div class="whatif-controls">
+          <select id="whatif-policy" aria-label="Alternate history policy">${policyOptions}</select>
+          <button type="button" class="visit-monument" data-run-whatif="true" ${activeCp?.snapshot.continuation ? "" : "disabled"}>Fork +25 yr</button>
+        </div>
+        ${branchHtml}
+      </div>
+      <div class="panel-card">
         <div class="panel-card-title">Civilization Epochs (${epochs.length})</div>
         <div class="epoch-list">${epochCards}</div>
       </div>
     `;
+  }
+
+  private runWhatIfBranch(): void {
+    if (!this.lastData) return;
+    const cps = this.lastData.checkpoints;
+    const maxIdx = Math.max(0, cps.length - 1);
+    const activeIdx = this.scrubIndex === null ? maxIdx : Math.max(0, Math.min(maxIdx, this.scrubIndex));
+    const cp = cps[activeIdx];
+    if (!cp?.snapshot.continuation) return;
+    this.lastBranch = simulateAlternateHistory(cp.snapshot, this.whatIfPolicy, 25);
+    this.render();
   }
 
   private renderChronicle(data: ObserverPanelData): void {

@@ -43,6 +43,16 @@ test("NotableRegistry promotes notable adults, updates stories, and records hono
   assert.equal(registry.getLiving().length, 1);
   assert.equal(registry.getAncestors().length, 1);
   assert.equal(registry.getAncestors()[0]?.passedYear, 18);
+
+  // A new adult inherits Bob's dynasty as Generation 2.
+  const third = registry.sync(
+    [{ ...alice, age: 40 }, makeCitizen("p4", "Cora", 24, "merchant")],
+    20,
+    "Maritime",
+  );
+  assert.equal(third.emerged.length, 1);
+  assert.equal(third.emerged[0]?.house, "House Bob");
+  assert.equal(third.emerged[0]?.generation, 2);
 });
 
 test("titleForCitizen reflects role, age, and dominant cultural traits", () => {

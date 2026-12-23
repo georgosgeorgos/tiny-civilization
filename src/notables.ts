@@ -20,6 +20,8 @@ export type NotableCitizen = {
   techniques: string[];
   living: boolean;
   passedYear?: number;
+  house?: string;
+  generation?: number;
 };
 
 export function titleForCitizen(person: NotableCandidate): string {
@@ -34,24 +36,25 @@ export function titleForCitizen(person: NotableCandidate): string {
   return "Hearth-Builder";
 }
 
-function storyForCitizen(person: NotableCandidate, title: string, era: string): string {
+function storyForCitizen(person: NotableCandidate, title: string, era: string, house: string, generation: number): string {
+  const lineagePrefix = generation > 1 ? `Gen ${generation} of ${house} — ` : "";
   if (person.knowledgeCarrier.length > 0) {
     const tech = person.knowledgeCarrier[0]!.replaceAll("-", " ");
-    return `${title} who guards the craft of ${tech} in the ${era} era.`;
+    return `${lineagePrefix}${title} guarding the craft of ${tech} in the ${era} era.`;
   }
   if (person.age >= 58) {
-    return `${title} whose memory spans generations of the ${era} era.`;
+    return `${lineagePrefix}${title} whose memory spans generations of the ${era} era.`;
   }
   if (person.role === "merchant" || person.role === "fisher") {
-    return `${title} charting coastal currents and distant harbors.`;
+    return `${lineagePrefix}${title} charting coastal currents and distant harbors.`;
   }
   if (person.role === "smith" || person.role === "miner") {
-    return `${title} shaping tools and stone for the growing settlement.`;
+    return `${lineagePrefix}${title} shaping tools and stone for the growing settlement.`;
   }
   if (person.role === "keeper") {
-    return `${title} tending shared rites and seasonal festivals.`;
+    return `${lineagePrefix}${title} tending shared rites and seasonal festivals.`;
   }
-  return `${title} helping anchor the community through the ${era} era.`;
+  return `${lineagePrefix}${title} anchoring the community through the ${era} era.`;
 }
 
 function scoreCandidate(person: NotableCandidate): number {
@@ -97,22 +100,31 @@ export class NotableRegistry {
         if (this.ancestors.length > this.maxAncestors) this.ancestors.length = this.maxAncestors;
         passed.push(memorial);
       } else {
+        const house = record.house ?? `House ${record.name.split(/\s+/)[0]}`;
+        const generation = record.generation ?? 1;
         record.age = Math.floor(current.age);
         record.role = current.role;
         record.title = titleForCitizen(current);
         record.techniques = [...current.knowledgeCarrier];
-        record.story = storyForCitizen(current, record.title, era);
+        record.house = house;
+        record.generation = generation;
+        record.story = storyForCitizen(current, record.title, era, house, generation);
       }
     }
 
-    // Promote new notable adults when slots are open.
+    // Promote new notable adults when slots are open, continuing honored dynasties when an ancestor has passed.
     if (this.living.size < this.maxLiving) {
+      const activeHouses = new Set([...this.living.values()].map((c) => c.house).filter(Boolean));
       const candidates = citizens
         .filter((c) => c.age >= 18 && !this.living.has(c.id))
         .sort((a, b) => scoreCandidate(b) - scoreCandidate(a));
       for (const candidate of candidates) {
         if (this.living.size >= this.maxLiving) break;
         const title = titleForCitizen(candidate);
+        const inheritable = this.ancestors.find((a) => a.house && !activeHouses.has(a.house));
+        const house = inheritable?.house ?? `House ${candidate.name.split(/\s+/)[0]}`;
+        const generation = inheritable ? (inheritable.generation ?? 1) + 1 : 1;
+        activeHouses.add(house);
         const record: NotableCitizen = {
           id: candidate.id,
           name: candidate.name,
@@ -120,9 +132,11 @@ export class NotableRegistry {
           role: candidate.role,
           age: Math.floor(candidate.age),
           notedYear: year,
-          story: storyForCitizen(candidate, title, era),
+          story: storyForCitizen(candidate, title, era, house, generation),
           techniques: [...candidate.knowledgeCarrier],
           living: true,
+          house,
+          generation,
         };
         this.living.set(candidate.id, record);
         emerged.push(record);

@@ -1,6 +1,7 @@
 import { Game } from "./game";
 import { configFromPrompt, configFromSearch } from "./config";
 import { configFromLocation, presetById, shareableUrlFromConfig } from "./presets";
+import { parseWorldSave, PENDING_LOAD_STORAGE_KEY } from "./world-save";
 import "./style.css";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#scene");
@@ -11,6 +12,19 @@ if (!canvas) {
 const setup = document.querySelector<HTMLDialogElement>("#setup");
 const form = document.querySelector<HTMLFormElement>("#setup-form");
 const start = () => {
+  let pendingRaw: string | null = null;
+  try {
+    pendingRaw = window.sessionStorage.getItem(PENDING_LOAD_STORAGE_KEY);
+    if (pendingRaw) window.sessionStorage.removeItem(PENDING_LOAD_STORAGE_KEY);
+  } catch { /* ignore */ }
+  if (pendingRaw) {
+    try {
+      const pendingSave = parseWorldSave(pendingRaw);
+      const game = new Game(canvas, pendingSave.config);
+      game.loadWorldFromJson(pendingRaw);
+      return game;
+    } catch { /* fall through to normal boot */ }
+  }
   const config = configFromLocation(window.location.search, window.location.hash);
   const url = new URL(window.location.href);
   if (!url.searchParams.has("seed") && !url.hash.includes("seed=")) {

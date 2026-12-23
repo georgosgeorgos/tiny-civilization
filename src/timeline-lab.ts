@@ -1,0 +1,164 @@
+import { SimulationEngine } from "./simulation/engine.ts";
+import type { EvolutionEra } from "./simulation/evolution.ts";
+import type { SimulationInputs, SimulationSnapshot } from "./simulation/types.ts";
+import { emptyCounts } from "./ai.ts";
+
+export type WhatIfPolicyId = "stewardship" | "trade" | "expansion" | "austerity";
+
+export type WhatIfPolicy = {
+  id: WhatIfPolicyId;
+  label: string;
+  summary: string;
+};
+
+export const WHAT_IF_POLICIES: readonly WhatIfPolicy[] = [
+  { id: "stewardship", label: "Ecological Stewardship", summary: "Protect soil & forests, favor sustainability and resilience" },
+  { id: "trade", label: "Maritime Trade", summary: "Invest in ports, sea routes, markets, and open exchange" },
+  { id: "expansion", label: "Rapid Expansion", summary: "Push farms, timber, mines, and fast population growth" },
+  { id: "austerity", label: "Cautious Conservation", summary: "Minimize extraction, preserve reserves, and stabilize" },
+];
+
+export type BranchOutcome = {
+  policy: WhatIfPolicyId;
+  label: string;
+  yearsSimulated: number;
+  endYear: number;
+  era: EvolutionEra;
+  populationCapacity: number;
+  knowledge: number;
+  health: number;
+  stability: number;
+  soil: number;
+  forest: number;
+  food: number;
+  gold: number;
+  practicesCount: number;
+};
+
+export type BranchComparison = {
+  fromYear: number;
+  yearsSimulated: number;
+  baseline: BranchOutcome;
+  alternate: BranchOutcome;
+};
+
+function inputsForPolicy(snapshot: SimulationSnapshot, policy: WhatIfPolicyId): SimulationInputs {
+  const pop = Math.max(4, snapshot.demographics.children + snapshot.demographics.adults + snapshot.demographics.elders);
+  const baseBuildings = {
+    ...emptyCounts(),
+    hut: Math.max(2, Math.ceil(pop / 2)),
+    farm: Math.max(1, Math.ceil(pop / 4)),
+    fishery: 1,
+    lumber: 1,
+    market: 1,
+    shrine: 1,
+  };
+
+  if (policy === "stewardship") {
+    return {
+      deltaDays: 1,
+      population: pop,
+      housing: baseBuildings.hut * 2 + 2,
+      annualProduction: { food: pop * 2.1, wood: 5, gold: 6 },
+      buildings: { ...baseBuildings, orchard: 2, shrine: 2 },
+      moodPressure: 0.14,
+      infrastructure: { roads: 2, ports: 1, tradeRoutes: 1 },
+      disruption: "none",
+      fidelity: "remote",
+      culturalInfluence: { stewardship: 0.9, cooperation: 0.8, resilience: 0.8 },
+    };
+  }
+  if (policy === "trade") {
+    return {
+      deltaDays: 1,
+      population: pop,
+      housing: baseBuildings.hut * 2 + 2,
+      annualProduction: { food: pop * 2.0, wood: 6, gold: 18 },
+      buildings: { ...baseBuildings, market: 3, fishery: 2 },
+      moodPressure: 0.1,
+      infrastructure: { roads: 4, ports: 3, tradeRoutes: 3 },
+      disruption: "none",
+      fidelity: "remote",
+      culturalInfluence: { curiosity: 0.85, mobility: 0.85, cooperation: 0.75 },
+    };
+  }
+  if (policy === "expansion") {
+    return {
+      deltaDays: 1,
+      population: Math.round(pop * 1.4),
+      housing: Math.round(pop * 1.6),
+      annualProduction: { food: pop * 3.1, wood: 14, gold: 16 },
+      buildings: { ...baseBuildings, hut: baseBuildings.hut + 3, farm: baseBuildings.farm + 3, lumber: 3, mine: 2, forge: 1 },
+      moodPressure: 0.04,
+      infrastructure: { roads: 3, ports: 1, tradeRoutes: 1 },
+      disruption: "none",
+      fidelity: "remote",
+      culturalInfluence: { mobility: 0.8, stewardship: 0.25 },
+    };
+  }
+  return {
+    deltaDays: 1,
+    population: pop,
+    housing: baseBuildings.hut * 2 + 4,
+    annualProduction: { food: pop * 1.9, wood: 4, gold: 5 },
+    buildings: { ...baseBuildings, mine: 0, lumber: 1 },
+    moodPressure: 0.12,
+    infrastructure: { roads: 1, ports: 0, tradeRoutes: 0 },
+    disruption: "none",
+    fidelity: "remote",
+    culturalInfluence: { resilience: 0.85, stewardship: 0.75 },
+  };
+}
+
+function summarize(snapshot: SimulationSnapshot, policy: WhatIfPolicyId, label: string, yearsSimulated: number): BranchOutcome {
+  return {
+    policy,
+    label,
+    yearsSimulated,
+    endYear: Math.floor(snapshot.elapsedDays / 12) + 1,
+    era: snapshot.era,
+    populationCapacity: snapshot.populationCapacity,
+    knowledge: Math.round(snapshot.knowledge),
+    health: Math.round(snapshot.health * 100),
+    stability: Math.round(snapshot.stability * 100),
+    soil: Math.round(snapshot.ecology.soil * 100),
+    forest: Math.round(snapshot.ecology.forest * 100),
+    food: Math.round(snapshot.stores.food),
+    gold: Math.round(snapshot.stores.gold),
+    practicesCount: snapshot.culture.practices.length,
+  };
+}
+
+/**
+ * Fork any portable checkpoint into two independent headless futures (Baseline vs. Alternate Policy)
+ * so observers can explore counterfactual histories without mutating the live world.
+ */
+export function simulateAlternateHistory(
+  checkpoint: SimulationSnapshot,
+  policy: WhatIfPolicyId,
+  years = 25,
+): BranchComparison {
+  if (!checkpoint.continuation) {
+    throw new Error("Selected checkpoint is not portable; choose a recorded checkpoint.");
+  }
+  const span = Math.max(5, Math.min(100, Math.round(years)));
+  const fromYear = Math.floor(checkpoint.elapsedDays / 12) + 1;
+
+  const baseEngine = new SimulationEngine(1, checkpoint.stores, checkpoint.knowledge);
+  baseEngine.loadCheckpoint(checkpoint);
+  const baseInputs = inputsForPolicy(checkpoint, "austerity");
+  for (let d = 0; d < span * 12; d += 1) baseEngine.advance(baseInputs);
+
+  const altEngine = new SimulationEngine(1, checkpoint.stores, checkpoint.knowledge);
+  altEngine.loadCheckpoint(checkpoint);
+  const altInputs = inputsForPolicy(checkpoint, policy);
+  for (let d = 0; d < span * 12; d += 1) altEngine.advance(altInputs);
+
+  const policyDef = WHAT_IF_POLICIES.find((p) => p.id === policy);
+  return {
+    fromYear,
+    yearsSimulated: span,
+    baseline: summarize(baseEngine.snapshot, "austerity", "Steady Path", span),
+    alternate: summarize(altEngine.snapshot, policy, policyDef?.label ?? policy, span),
+  };
+}

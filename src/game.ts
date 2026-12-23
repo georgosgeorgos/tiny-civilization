@@ -101,7 +101,8 @@ import { SeededRandom } from "./simulation/random.ts";
 import { applyLocustDamage, resolveCatastropheDamage, rollCatastrophe } from "./catastrophes";
 import { AmbienceEngine } from "./ambience";
 import { buildNeighborSummaries, ObserverPanel } from "./observer-panel";
-import { parseWorldSave, serializeWorldSave, WORLD_SAVE_SCHEMA, type WorldSaveFile } from "./world-save";
+import { parseWorldSave, PENDING_LOAD_STORAGE_KEY, serializeWorldSave, WORLD_SAVE_SCHEMA, type WorldSaveFile } from "./world-save";
+import { matchKeybinding, visibleShortcutsByGroup } from "./keybindings";
 import { computeDemographics, type CatastropheState, type CivilizationGoal, type CommunicationLink, type Critter, type District, type ObservatoryView, type ObserverLens, type Person, type Society, type Tile, type TradeRoute, type WorldEvent } from "./game-types";
 
 
@@ -929,6 +930,7 @@ export class Game {
     document.querySelector<HTMLButtonElement>("#toggle-cinematic")?.addEventListener("click", toggleCinematic);
     document.querySelector<HTMLButtonElement>("#exit-cinematic")?.addEventListener("click", toggleCinematic);
     const shortcutsDialog = document.querySelector<HTMLDialogElement>("#shortcuts-dialog");
+    this.populateShortcutsDialog();
     document.querySelector<HTMLButtonElement>("#toggle-shortcuts")?.addEventListener("click", () => {
       if (shortcutsDialog?.open) shortcutsDialog.close();
       else shortcutsDialog?.showModal();
@@ -1047,8 +1049,20 @@ export class Game {
     this.setHint(`Saved complete world at Year ${yearFromDays(this.simDays)} (${this.people.length} people, ${this.societies.size} neighbors).`);
   }
 
-  private loadWorldFromJson(raw: string): void {
+  public loadWorldFromJson(raw: string): void {
     const save = parseWorldSave(raw);
+    const sameWorld =
+      save.config.seed === this.manifest.config.seed &&
+      save.config.archetype === this.manifest.config.archetype &&
+      save.config.origin === this.manifest.config.origin;
+    if (!sameWorld && typeof window !== "undefined") {
+      try {
+        window.sessionStorage.setItem(PENDING_LOAD_STORAGE_KEY, raw);
+        window.location.href = shareableUrlFromConfig(save.config, window.location.href);
+        window.location.reload();
+        return;
+      } catch { /* fall back to in-place hydration if sessionStorage is unavailable */ }
+    }
     if (this.worldRun) this.worldRun.abort();
     this.worldState.importState(save.worldState);
     this.simDays = save.simDays;
@@ -1220,7 +1234,9 @@ export class Game {
         return;
       }
       if (event.repeat) return;
-      if (event.code === "Space") {
+      const action = matchKeybinding(key, event.code);
+      if (!action) return;
+      if (action === "pause") {
         event.preventDefault();
         if (this.speed > 0) {
           this.lastSavedSpeed = this.speed;
@@ -1228,11 +1244,11 @@ export class Game {
         } else {
           this.setObserverSpeed(this.lastSavedSpeed || 4);
         }
-      } else if (key === "t" || key === "T") {
+      } else if (action === "trends") {
         this.observerPanel.toggle();
-      } else if (key === "h" || key === "H") {
+      } else if (action === "cinematic") {
         document.querySelector("#app")?.classList.toggle("cinematic");
-      } else if (key === "m" || key === "M") {
+      } else if (action === "sound") {
         const on = this.ambience.toggle();
         const soundBtn = document.querySelector<HTMLButtonElement>("#toggle-sound");
         if (soundBtn) {
@@ -1240,29 +1256,29 @@ export class Game {
           soundBtn.textContent = on ? "Sound: On" : "Sound";
           soundBtn.setAttribute("aria-pressed", String(on));
         }
-      } else if (key === "r" || key === "R") {
+      } else if (action === "recenter") {
         this.recenterObserver();
-      } else if (key === "p" || key === "P") {
+      } else if (action === "postcard") {
         this.capturePostcard();
-      } else if (key === "g" || key === "G") {
+      } else if (action === "tour") {
         this.toggleAutoTour();
-      } else if (key === "[") {
+      } else if (action === "speed-down") {
         this.setObserverSpeed(stepSimulationSpeed(this.speed, -1));
-      } else if (key === "]") {
+      } else if (action === "speed-up") {
         this.setObserverSpeed(stepSimulationSpeed(this.speed, 1));
-      } else if (key === "?") {
+      } else if (action === "shortcuts") {
         const shortcutsDialog = document.querySelector<HTMLDialogElement>("#shortcuts-dialog");
         if (shortcutsDialog?.open) shortcutsDialog.close();
         else shortcutsDialog?.showModal();
-      } else if (key === "1") {
+      } else if (action === "view-local") {
         this.setZoom(70);
-      } else if (key === "2") {
+      } else if (action === "view-world") {
         this.setObservatoryView("world");
-      } else if (key === "3") {
+      } else if (action === "view-universe") {
         this.setObservatoryView("universe");
-      } else if (key === "4") {
+      } else if (action === "view-subatomic") {
         this.setObservatoryView("subatomic");
-      } else if (key === "Escape") {
+      } else if (action === "escape") {
         this.observerPanel.hideInspection();
         this.selectionRing.visible = false;
         if (this.observerPanel.isOpen()) this.observerPanel.setOpen(false);
@@ -5152,6 +5168,26 @@ export class Game {
       this.frameObserver(new THREE.Vector3(next.x, next.y, next.z), next.distance);
       this.setHint(`Auto-Tour · ${next.label}`);
     }
+  }
+
+  private populateShortcutsDialog(): void {
+    const lists = document.querySelectorAll<HTMLDListElement>("#shortcuts-dialog .shortcut-list");
+    const groups: readonly ("camera" | "observatory")[] = ["camera", "observatory"];
+    groups.forEach((group, idx) => {
+      const list = lists[idx];
+      if (!list) return;
+      list.replaceChildren(
+        ...visibleShortcutsByGroup(group).map((item) => {
+          const row = document.createElement("div");
+          const dt = document.createElement("dt");
+          dt.textContent = item.displayKey;
+          const dd = document.createElement("dd");
+          dd.textContent = item.description;
+          row.append(dt, dd);
+          return row;
+        }),
+      );
+    });
   }
 
   private resize(): void {
