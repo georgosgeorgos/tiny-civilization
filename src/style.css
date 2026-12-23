@@ -908,3 +908,32 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 @media (max-width: 760px) {
   .preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Notable Citizens & Ancestors */
+.notable-list { display: grid; gap: 6px; }
+.notable-row {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  cursor: pointer;
+}
+.notable-row:hover { border-color: var(--accent); background: rgba(124, 224, 194, 0.12); }
+.notable-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.notable-head strong { font-size: 12px; color: var(--ink); }
+.notable-head span { font-size: 10px; color: var(--accent); font-weight: 600; }
+.notable-story { font-size: 10px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+.ancestor-list {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  display: grid;
+  gap: 2px;
+  font-size: 10px;
+  color: #8ea39c;
+  font-style: italic;
+}

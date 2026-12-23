@@ -3,6 +3,7 @@ import type { SimulationSnapshot } from "./simulation/types.ts";
 import type { EvolutionEra } from "./simulation/evolution.ts";
 import type { Demographics } from "./population.ts";
 import type { Society } from "./game-types";
+import type { NotableCitizen } from "./notables";
 import { ERA_MONUMENT_TITLES, EVOLUTION_ERAS } from "./era-monuments";
 
 export type NeighborSummary = {
@@ -26,6 +27,10 @@ export type ObserverPanelData = {
   checkpoints: readonly ExperimentCheckpoint[];
   events: readonly ChronicleEvent[];
   spacecraftMode: boolean;
+  notables: readonly NotableCitizen[];
+  ancestors: readonly NotableCitizen[];
+  moonPhase: string;
+  celestialEvent: string | null;
 };
 
 export type TileInspection = {
@@ -139,10 +144,16 @@ export class ObserverPanel {
   private lastData: ObserverPanelData | null = null;
   private onFocusSociety?: (societyId: string) => void;
   private onFocusMonument?: () => void;
+  private onFocusCitizen?: (personId: string) => void;
 
-  constructor(callbacks?: { onFocusSociety?: (societyId: string) => void; onFocusMonument?: () => void }) {
+  constructor(callbacks?: {
+    onFocusSociety?: (societyId: string) => void;
+    onFocusMonument?: () => void;
+    onFocusCitizen?: (personId: string) => void;
+  }) {
     this.onFocusSociety = callbacks?.onFocusSociety;
     this.onFocusMonument = callbacks?.onFocusMonument;
+    this.onFocusCitizen = callbacks?.onFocusCitizen;
     this.toggleBtn?.addEventListener("click", () => this.toggle());
     document.querySelector<HTMLButtonElement>("#close-trends")?.addEventListener("click", () => this.setOpen(false));
     document.querySelector<HTMLButtonElement>("#close-inspector")?.addEventListener("click", () => this.hideInspection());
@@ -160,10 +171,12 @@ export class ObserverPanel {
       });
     });
     this.body?.addEventListener("click", (event) => {
-      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-focus-society], [data-chronicle-filter], [data-focus-monument]");
+      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-focus-society], [data-chronicle-filter], [data-focus-monument], [data-focus-citizen]");
       if (!target) return;
       if (target.dataset.focusSociety) {
         this.onFocusSociety?.(target.dataset.focusSociety);
+      } else if (target.dataset.focusCitizen) {
+        this.onFocusCitizen?.(target.dataset.focusCitizen);
       } else if (target.dataset.focusMonument !== undefined) {
         this.onFocusMonument?.();
       } else if (target.dataset.chronicleFilter) {
@@ -344,9 +357,25 @@ export class ObserverPanel {
       : `<div class="muted-note">No neighboring societies discovered yet.</div>`;
 
     const flags: string[] = [];
+    if (data.celestialEvent) flags.push(`Celestial spectacle: ${data.celestialEvent}`);
     if (snap.originCrisis) flags.push(`Origin chapter: ${snap.originCrisis.outcome} (Y${snap.originCrisis.year})`);
     if (snap.pandemic && !snap.pandemic.resolved) flags.push(`Active pandemic (virulence ${Math.round(snap.pandemic.virulence * 100)}%)`);
     if (snap.alienContact) flags.push(`Signal contact: ${snap.alienContact.phase}${snap.alienContact.outcome ? ` · ${snap.alienContact.outcome}` : ""}`);
+
+    const notableRows = data.notables.length > 0
+      ? data.notables
+          .map((n) => `
+            <button type="button" class="notable-row" data-focus-citizen="${esc(n.id)}">
+              <div class="notable-head"><strong>${esc(n.name)}</strong><span>${esc(n.title)} · age ${n.age}</span></div>
+              <div class="notable-story">${esc(n.story)}</div>
+            </button>
+          `)
+          .join("")
+      : `<div class="muted-note">Notable citizens emerge as the settlement matures.</div>`;
+
+    const ancestorRows = data.ancestors.length > 0
+      ? `<div class="ancestor-list">${data.ancestors.map((a) => `<span>${esc(a.name)} · ${esc(a.title)} (Y${a.notedYear}–Y${a.passedYear ?? data.year})</span>`).join("")}</div>`
+      : "";
 
     this.body.innerHTML = `
       <div class="panel-card">
@@ -355,9 +384,14 @@ export class ObserverPanel {
           <div><span>Era</span><b>${esc(snap.era)}</b></div>
           <div><span>Climate</span><b>${esc(snap.climate.regime)}</b></div>
           <div><span>Knowledge</span><b>${Math.round(snap.knowledge)}</b></div>
-          <div><span>Dialect</span><b>${esc(snap.culture.language.dialect)}</b></div>
+          <div><span>Sky</span><b>${esc(data.spacecraftMode ? "Deep Space" : data.moonPhase)}</b></div>
         </div>
         ${flags.length > 0 ? `<div class="profile-flags">${flags.map((f) => `<div>${esc(f)}</div>`).join("")}</div>` : ""}
+      </div>
+      <div class="panel-card">
+        <div class="panel-card-title">Notable Citizens (${data.notables.length}) · click to visit</div>
+        <div class="notable-list">${notableRows}</div>
+        ${ancestorRows}
       </div>
       <div class="panel-card">
         <div class="panel-card-title">Cultural Character</div>

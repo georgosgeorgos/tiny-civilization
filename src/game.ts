@@ -10,7 +10,9 @@ import { chooseNextBuilding, emptyCounts, eraName, SOCIETY_NAMES, SOCIETY_PLANS,
 import { BUILDINGS, biomeAllows, type BuildingId } from "./buildings";
 import { hash2, hexDistance, hexesInRadius, hexKey, hexNeighbors, hexToWorld, worldToHex } from "./hex";
 import {
+  createAurora,
   createClouds,
+  createComet,
   createEnvironment,
   createHexRing,
   createSky,
@@ -66,6 +68,8 @@ import { disposeEraMonument, ERA_MONUMENT_TITLES, makeEraMonument, updateEraMonu
 import { chooseCouncilAutoOption, pickNextDilemma, practiceFromDilemmaOption, type DilemmaOption, type HistoricalDilemma } from "./dilemmas";
 import { downloadPostcardPng } from "./postcard";
 import { shareableUrlFromConfig } from "./presets";
+import { NotableRegistry } from "./notables";
+import { advanceCelestialEvent, moonPhaseFromDays, rollCelestialEvent, type CelestialEventState } from "./celestial";
 import { exchangeRegions, type NetworkConnection, type NetworkRegion } from "./simulation/network.ts";
 import { forkCulture, shouldSocietyCollapse, shouldSocietyFragment } from "./simulation/lineage.ts";
 import { generatePersonName } from "./simulation/culture.ts";
@@ -173,6 +177,8 @@ export class Game {
   private readonly fill: THREE.DirectionalLight;
   private readonly sunDisc: THREE.Mesh;
   private readonly moonDisc: THREE.Mesh;
+  private readonly aurora: THREE.Group;
+  private readonly comet: THREE.Group;
   private readonly skyDome: THREE.Mesh;
   private readonly stars: THREE.Points;
   private simDays = 0.4;
@@ -244,6 +250,9 @@ export class Game {
   private readonly seenDilemmas = new Set<string>();
   private activeDilemma: { dilemma: HistoricalDilemma; remaining: number; duration: number } | null = null;
   private nextDilemmaYear = 8;
+  private readonly notables = new NotableRegistry();
+  private celestialEvent: CelestialEventState | null = null;
+  private lastCelestialEventDay = -300;
   private readonly coastalFoamGeo = new THREE.RingGeometry(HEX_SIZE * 0.88, HEX_SIZE * 1.1, 6);
   private readonly coastalFoamMat = new THREE.MeshBasicMaterial({
     color: 0xe6f8fa,
@@ -306,6 +315,13 @@ export class Game {
           this.setHint(info ? `Visiting ${info.name} (${this.monumentEra} era landmark).` : "Visiting the civilization landmark.");
         }
       },
+      onFocusCitizen: (personId) => {
+        const person = this.people.find((p) => p.id === personId);
+        if (!person) return;
+        this.frameObserver(person.mesh.position.clone(), 20);
+        const notable = this.notables.findById(personId);
+        this.setHint(notable ? `Following ${notable.name}, ${notable.title} (age ${notable.age}).` : `Following ${person.name}.`);
+      },
     });
     this.gameRandom = new SeededRandom(config.seed ^ 0x47414d45);
     this.spacecraftMode = config.origin === "spacecraft";
@@ -361,6 +377,10 @@ export class Game {
     this.scene.add(this.skyDome);
     this.stars = createStars();
     this.scene.add(this.stars);
+    this.aurora = createAurora();
+    this.scene.add(this.aurora);
+    this.comet = createComet();
+    this.scene.add(this.comet);
 
     this.hemi = new THREE.HemisphereLight(0xd7ecff, 0x6a4a2c, 0.42);
     this.scene.add(this.hemi);
@@ -439,6 +459,7 @@ export class Game {
     applySeasonPalette(this.season);
     this.updateLighting();
     this.seedCivilization();
+    this.notables.sync(this.citizens(), yearFromDays(this.simDays), this.simulation.snapshot.era);
     this.syncEraMonument(this.simulation.snapshot.era, false);
     this.captureChronicleCheckpoint();
     this.refreshHud();
@@ -1019,6 +1040,8 @@ export class Game {
     }
     this.assignHomes();
     this.assignJobs();
+    this.notables.clear();
+    this.notables.sync(this.citizens(), yearFromDays(this.simDays), this.simulation.snapshot.era);
     this.monumentEra = null;
     this.syncEraMonument(this.simulation.snapshot.era, false);
     this.setDirective(this.directive);
@@ -1165,6 +1188,7 @@ export class Game {
           .filter(([, value]) => value > 0.08)
           .map(([mark, value]) => `${mark} ${Math.round(value * 100)}%`);
         const onTile = this.people.find((p) => (p.q === tile.q && p.r === tile.r) || (p.homeQ === tile.q && p.homeR === tile.r) || (p.workQ === tile.q && p.workR === tile.r));
+        const notableHere = onTile ? this.notables.findById(onTile.id) : undefined;
         const bDef = tile.building ? BUILDINGS[tile.building] : null;
         const staffText = tile.building
           ? (!tile.ready ? "Under construction" : tile.building === "hut" ? `Houses ${bDef?.housing ?? 2}` : `${Math.round(this.staffFactor(tile) * 100)}% staffed`)
@@ -1177,7 +1201,9 @@ export class Game {
           staffing: staffText,
           territory: tile.contestedWith ? `Contested (${tile.territory})` : tile.territory === "none" ? "Unclaimed" : tile.territory,
           history: historyMarks,
-          resident: onTile ? `${onTile.name} · age ${Math.floor(onTile.age)} · ${onTile.role}` : null,
+          resident: notableHere
+            ? `★ ${notableHere.name} · ${notableHere.title} (age ${notableHere.age})`
+            : onTile ? `${onTile.name} · age ${Math.floor(onTile.age)} · ${onTile.role}` : null,
         });
         this.setHint(`Observer traveling to ${place}.`);
         return;
@@ -3119,8 +3145,11 @@ export class Game {
       this.transmitCulture();
       this.tickTechniqueDisruption();
       this.checkCatastrophe(year);
+      this.syncNotables(year);
+      this.updateCelestialYear(year);
       if (!this.batchUpdating) this.maybeTriggerDilemma(year);
     }
+    this.celestialEvent = advanceCelestialEvent(this.celestialEvent, this.simDays);
 
     if (this.catastrophe && !this.catastrophe.resolved) {
       this.resolveCatastrophe();
@@ -4288,6 +4317,8 @@ export class Game {
       this.skyDome.visible = false;
       this.sunDisc.visible = false;
       this.moonDisc.visible = false;
+      this.aurora.visible = false;
+      this.comet.visible = false;
       this.clouds.visible = false;
       this.water.mesh.visible = false;
       this.scene.background = null;
@@ -4309,6 +4340,8 @@ export class Game {
       this.skyDome.visible = false;
       this.sunDisc.visible = false;
       this.moonDisc.visible = false;
+      this.aurora.visible = false;
+      this.comet.visible = false;
       this.scene.background = new THREE.Color(0x02040b);
       if (this.scene.fog instanceof THREE.FogExp2) this.scene.fog.density = 0;
       this.hemi.intensity = 0.18;
@@ -4323,13 +4356,19 @@ export class Game {
     }
     this.skyDome.visible = true;
     const hour = hourFromDays(this.visualDays);
-    const day = daylight(hour);
+    const eclipseDip = this.celestialEvent?.kind === "eclipse"
+      ? Math.sin(this.celestialEvent.progress * Math.PI) * 0.72
+      : 0;
+    const day = Math.max(0.04, daylight(hour) * (1 - eclipseDip));
     const dir = new THREE.Vector3();
     sunFromHour(hour, dir);
     this.sunLight.position.copy(dir).multiplyScalar(42).add(this.controls.target);
     this.sunLight.target.position.copy(this.controls.target);
     this.sunDisc.position.copy(dir).multiplyScalar(110).add(this.controls.target);
     this.moonDisc.position.copy(dir).multiplyScalar(-100).add(this.controls.target);
+    const moon = moonPhaseFromDays(this.simDays);
+    this.moonDisc.scale.setScalar(0.75 + moon.illumination * 0.45);
+    (this.moonDisc.material as THREE.MeshBasicMaterial).color.setHSL(0.61, 0.2, 0.42 + moon.illumination * 0.48);
     this.sunLight.intensity = 0.15 + day * 2.95;
     this.hemi.intensity = 0.12 + day * 0.32;
     this.fill.intensity = 0.05 + day * 0.18;
@@ -4359,7 +4398,40 @@ export class Game {
     const skyMat = this.skyDome.material as THREE.MeshBasicMaterial;
     const saturation = this.visualStyle === "radiant" ? 1.12 : this.visualStyle === "austere" ? 0.78 : 1;
     skyMat.color.setRGB((0.25 + day * 0.75 - storm + goldenHour * 0.12) * saturation, (0.28 + day * 0.72 - storm) * saturation, (0.4 + day * 0.6 - storm * 0.4 - goldenHour * 0.08) * saturation);
-    (this.stars.material as THREE.PointsMaterial).opacity = Math.max(0, 0.85 - day * 1.4);
+    const starMat = this.stars.material as THREE.PointsMaterial;
+    const twinkle = 0.86 + Math.sin(this.clock.elapsedTime * 3.1) * 0.14;
+    starMat.opacity = Math.max(0, 0.88 - day * 1.4) * twinkle;
+    starMat.size = 0.33 + Math.sin(this.clock.elapsedTime * 2.3) * 0.05;
+
+    // Winter aurora ribbons shimmer across clear northern night skies.
+    const nightDepth = Math.max(0, 1 - day * 2.1);
+    const showAurora = this.visualSeason === "Winter" && this.weather === "clear" && nightDepth > 0.15;
+    this.aurora.visible = showAurora;
+    if (showAurora) {
+      this.aurora.position.copy(this.camera.position);
+      this.aurora.rotation.y = Math.sin(this.clock.elapsedTime * 0.06) * 0.25;
+      for (const child of this.aurora.children) {
+        if (!(child instanceof THREE.Mesh)) continue;
+        const idx = (child.userData.auroraIndex as number) ?? 0;
+        const wave = 0.5 + 0.5 * Math.sin(this.clock.elapsedTime * (0.45 + idx * 0.12) + idx * 1.8);
+        (child.material as THREE.MeshBasicMaterial).opacity = nightDepth * (0.12 + wave * 0.2);
+      }
+    }
+
+    // Great Comet arches visibly across the sky during its apparition.
+    const showComet = this.celestialEvent?.kind === "comet";
+    this.comet.visible = showComet;
+    if (showComet && this.celestialEvent) {
+      const arc = this.celestialEvent.progress;
+      const angle = -0.9 + arc * 1.8;
+      const elevation = 42 + Math.sin(arc * Math.PI) * 58;
+      this.comet.position.set(
+        this.camera.position.x + Math.sin(angle) * 140,
+        this.camera.position.y + elevation,
+        this.camera.position.z - Math.cos(angle) * 140,
+      );
+      this.comet.lookAt(this.camera.position.x + Math.sin(angle + 0.3) * 140, this.camera.position.y + elevation + 8, this.camera.position.z - Math.cos(angle + 0.3) * 140);
+    }
 
     const nightGlow = (1 - day) * (1 - day);
     const flicker = 0.92 + Math.sin(this.clock.elapsedTime * 5.2) * 0.08;
@@ -4579,6 +4651,10 @@ export class Game {
       checkpoints: this.chronicle.getCheckpoints(),
       events: this.chronicle.getEvents(),
       spacecraftMode: this.spacecraftMode,
+      notables: this.notables.getLiving(),
+      ancestors: this.notables.getAncestors(),
+      moonPhase: moonPhaseFromDays(this.simDays).name,
+      celestialEvent: this.celestialEvent?.name ?? null,
     });
     if (this.citizens().length > 0 && this.food < 1) this.setHint("The village is hungry. Auto will try a farm or fishery.");
   }
@@ -4712,6 +4788,43 @@ export class Game {
     this.life.group.visible = cosmic < 0.98;
     this.clouds.visible = cosmic < 0.75;
     this.water.mesh.visible = cosmic < 0.98;
+  }
+
+  private syncNotables(year: number): void {
+    const result = this.notables.sync(this.citizens(), year, this.simulation.snapshot.era);
+    for (const person of result.emerged) {
+      if (year > 1) {
+        this.setHint(`${person.name} rises to renown as ${person.title} (age ${person.age}).`);
+      }
+    }
+    for (const ancestor of result.passed) {
+      this.setHint(`${ancestor.name}, remembered as ${ancestor.title}, has passed into memory.`);
+    }
+  }
+
+  private updateCelestialYear(year: number): void {
+    if (this.spacecraftMode || this.celestialEvent) return;
+    const event = rollCelestialEvent(this.simDays, this.gameRandom.next(), this.lastCelestialEventDay);
+    if (!event) return;
+    this.celestialEvent = event;
+    this.lastCelestialEventDay = this.simDays;
+    this.technology += event.kind === "comet" ? 12 : 8;
+    const cur = this.culturalInfluence.curiosity ?? 0.5;
+    this.culturalInfluence.curiosity = Math.min(1, cur + 0.08);
+    if (!this.batchUpdating) {
+      this.ambience.playMilestone();
+      this.hud.showBanner(
+        event.kind === "comet"
+          ? `Year ${year}: A Great Comet arcs across the night sky`
+          : `Year ${year}: A Solar Eclipse darkens the islands`,
+        "wonder",
+      );
+    }
+    this.setHint(
+      event.kind === "comet"
+        ? "A Great Comet streaks across the heavens. Scholars gather to chart its path (+Curiosity, +Knowledge)."
+        : "A Solar Eclipse hushes the settlement in twilight. Observers record the alignment (+Curiosity, +Knowledge).",
+    );
   }
 
   private maybeTriggerDilemma(year: number): void {

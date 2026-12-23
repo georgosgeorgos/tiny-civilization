@@ -1,0 +1,151 @@
+import type { BehavioralStrategy } from "./simulation/households.ts";
+
+export type NotableCandidate = {
+  id: string;
+  name: string;
+  age: number;
+  role: string;
+  strategy: BehavioralStrategy;
+  knowledgeCarrier: readonly string[];
+};
+
+export type NotableCitizen = {
+  id: string;
+  name: string;
+  title: string;
+  role: string;
+  age: number;
+  notedYear: number;
+  story: string;
+  techniques: string[];
+  living: boolean;
+  passedYear?: number;
+};
+
+export function titleForCitizen(person: NotableCandidate): string {
+  if (person.knowledgeCarrier.length > 0) return "Keeper of Lore";
+  if (person.age >= 58) return "Elder Chronicler";
+  if (person.role === "keeper") return "Shrine Keeper";
+  if (person.role === "smith" || person.role === "miner") return "Master Artificer";
+  if (person.role === "merchant" || person.role === "fisher") return "Sea Wayfarer";
+  if (person.strategy.curiosity >= 0.65) return "Star-Watcher";
+  if (person.strategy.stewardship >= 0.65) return "Land Steward";
+  if (person.strategy.cooperation >= 0.65) return "Council Voice";
+  return "Hearth-Builder";
+}
+
+function storyForCitizen(person: NotableCandidate, title: string, era: string): string {
+  if (person.knowledgeCarrier.length > 0) {
+    const tech = person.knowledgeCarrier[0]!.replaceAll("-", " ");
+    return `${title} who guards the craft of ${tech} in the ${era} era.`;
+  }
+  if (person.age >= 58) {
+    return `${title} whose memory spans generations of the ${era} era.`;
+  }
+  if (person.role === "merchant" || person.role === "fisher") {
+    return `${title} charting coastal currents and distant harbors.`;
+  }
+  if (person.role === "smith" || person.role === "miner") {
+    return `${title} shaping tools and stone for the growing settlement.`;
+  }
+  if (person.role === "keeper") {
+    return `${title} tending shared rites and seasonal festivals.`;
+  }
+  return `${title} helping anchor the community through the ${era} era.`;
+}
+
+function scoreCandidate(person: NotableCandidate): number {
+  return (
+    person.knowledgeCarrier.length * 40 +
+    (person.age >= 55 ? 22 : person.age >= 25 ? 12 : 2) +
+    (person.role !== "villager" ? 10 : 0) +
+    (person.strategy.curiosity + person.strategy.stewardship + person.strategy.cooperation) * 10
+  );
+}
+
+/**
+ * Tracks a small roster of living notable citizens and honored ancestors so
+ * observers can follow real individuals across generations.
+ */
+export class NotableRegistry {
+  private readonly living = new Map<string, NotableCitizen>();
+  private readonly ancestors: NotableCitizen[] = [];
+  private readonly maxLiving = 4;
+  private readonly maxAncestors = 4;
+
+  sync(
+    citizens: readonly NotableCandidate[],
+    year: number,
+    era: string,
+  ): { emerged: NotableCitizen[]; passed: NotableCitizen[] } {
+    const byId = new Map(citizens.map((c) => [c.id, c]));
+    const emerged: NotableCitizen[] = [];
+    const passed: NotableCitizen[] = [];
+
+    // Update living notables or move departed ones to honored ancestors.
+    for (const [id, record] of [...this.living.entries()]) {
+      const current = byId.get(id);
+      if (!current) {
+        const memorial: NotableCitizen = {
+          ...record,
+          living: false,
+          passedYear: year,
+          story: `Remembered as ${record.title} (Y${record.notedYear}–Y${year}).`,
+        };
+        this.living.delete(id);
+        this.ancestors.unshift(memorial);
+        if (this.ancestors.length > this.maxAncestors) this.ancestors.length = this.maxAncestors;
+        passed.push(memorial);
+      } else {
+        record.age = Math.floor(current.age);
+        record.role = current.role;
+        record.title = titleForCitizen(current);
+        record.techniques = [...current.knowledgeCarrier];
+        record.story = storyForCitizen(current, record.title, era);
+      }
+    }
+
+    // Promote new notable adults when slots are open.
+    if (this.living.size < this.maxLiving) {
+      const candidates = citizens
+        .filter((c) => c.age >= 18 && !this.living.has(c.id))
+        .sort((a, b) => scoreCandidate(b) - scoreCandidate(a));
+      for (const candidate of candidates) {
+        if (this.living.size >= this.maxLiving) break;
+        const title = titleForCitizen(candidate);
+        const record: NotableCitizen = {
+          id: candidate.id,
+          name: candidate.name,
+          title,
+          role: candidate.role,
+          age: Math.floor(candidate.age),
+          notedYear: year,
+          story: storyForCitizen(candidate, title, era),
+          techniques: [...candidate.knowledgeCarrier],
+          living: true,
+        };
+        this.living.set(candidate.id, record);
+        emerged.push(record);
+      }
+    }
+
+    return { emerged, passed };
+  }
+
+  getLiving(): NotableCitizen[] {
+    return [...this.living.values()].sort((a, b) => b.age - a.age);
+  }
+
+  getAncestors(): NotableCitizen[] {
+    return [...this.ancestors];
+  }
+
+  findById(id: string): NotableCitizen | undefined {
+    return this.living.get(id);
+  }
+
+  clear(): void {
+    this.living.clear();
+    this.ancestors.length = 0;
+  }
+}

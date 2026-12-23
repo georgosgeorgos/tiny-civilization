@@ -254,3 +254,54 @@ export function createHexRing(radius: number): THREE.Line {
     }),
   );
 }
+
+/** Three translucent curved sky ribbons that shimmer gently on clear Winter nights. */
+export function createAurora(): THREE.Group {
+  const group = new THREE.Group();
+  const colors = [0x4ef2b8, 0x67d8ff, 0xa882ff];
+  for (let i = 0; i < 3; i += 1) {
+    const geo = new THREE.CylinderGeometry(148 + i * 8, 152 + i * 8, 14 + i * 3, 42, 1, true, -Math.PI * 0.35 + i * 0.14, Math.PI * 0.72);
+    const mat = new THREE.MeshBasicMaterial({
+      color: colors[i]!,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    });
+    const ribbon = new THREE.Mesh(geo, mat);
+    ribbon.position.y = 48 + i * 7;
+    ribbon.rotation.z = (i - 1) * 0.07;
+    ribbon.userData.auroraIndex = i;
+    group.add(ribbon);
+  }
+  group.visible = false;
+  return group;
+}
+
+/** Rare celestial comet with glowing coma and tapered streaming tail. */
+export function createComet(): THREE.Group {
+  const group = new THREE.Group();
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(1.15, 12, 12),
+    new THREE.MeshBasicMaterial({ color: 0xe8fbff, fog: false }),
+  );
+  const tail = new THREE.Mesh(
+    new THREE.ConeGeometry(1.9, 26, 10, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0x7ce8ff,
+      transparent: true,
+      opacity: 0.45,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    }),
+  );
+  tail.rotation.x = Math.PI / 2;
+  tail.position.z = -13.5;
+  group.add(head, tail);
+  group.visible = false;
+  return group;
+}
