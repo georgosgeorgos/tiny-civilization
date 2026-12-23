@@ -7,6 +7,8 @@ import type { SimulationSnapshot } from "./simulation/types.ts";
 import type { Biome, Landmark } from "./world";
 import type { StoredTile } from "./world-state";
 import type { Society } from "./game-types";
+import type { NotableCitizen } from "./notables";
+import type { CelestialEventState } from "./celestial";
 
 export const WORLD_SAVE_SCHEMA = "tiny-civilization.save/v1" as const;
 export const QUICK_SAVE_STORAGE_KEY = "tiny-civilization.quicksave.v1";
@@ -54,6 +56,18 @@ export type WorldSaveFile = {
   chronicle: {
     events: ChronicleEvent[];
     checkpoints: ExperimentCheckpoint[];
+  };
+  notables?: {
+    living: NotableCitizen[];
+    ancestors: NotableCitizen[];
+  };
+  celestial?: {
+    active: CelestialEventState | null;
+    lastEventDay: number;
+  };
+  dilemmas?: {
+    seenIds: string[];
+    nextYear: number;
   };
   camera: {
     target: [number, number, number];

@@ -68,6 +68,7 @@ or your interventions.
 | --- | --- |
 | `WASD` / Arrows | Pan the observer camera |
 | `Space` | Pause / resume simulation |
+| `[` / `]` | Step simulation speed slower / faster |
 | `T` | Toggle Trends, Society, Eras & Chronicle drawer |
 | `P` | Export a framed PNG Postcard snapshot |
 | `M` | Toggle procedural ocean & weather soundscape |

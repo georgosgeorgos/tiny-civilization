@@ -207,7 +207,27 @@ body,
 #stat-health { color: var(--health); }
 #stat-people { color: #e8b896; }
 #stat-land { color: var(--land); }
-#stat-evolution { color: var(--muted); font-style: italic; }
+#stat-evolution { color: #c7f2e4; font-style: italic; }
+.timeline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.quick-speeds { display: flex; gap: 4px; }
+.quick-speeds button {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 4px 8px;
+  cursor: pointer;
+  font: 700 10px/1 "Segoe UI", sans-serif;
+}
+.quick-speeds button:hover { border-color: var(--accent); background: rgba(124, 224, 194, 0.16); }
+.quick-speeds button.active { background: var(--accent); border-color: var(--accent); color: #072017; }
 #stat-culture { color: var(--muted); font-style: italic; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .resource {

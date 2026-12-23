@@ -148,4 +148,21 @@ export class NotableRegistry {
     this.living.clear();
     this.ancestors.length = 0;
   }
+
+  exportState(): { living: NotableCitizen[]; ancestors: NotableCitizen[] } {
+    return {
+      living: this.getLiving().map((c) => ({ ...c, techniques: [...c.techniques] })),
+      ancestors: this.getAncestors().map((c) => ({ ...c, techniques: [...c.techniques] })),
+    };
+  }
+
+  importState(data: { living: readonly NotableCitizen[]; ancestors: readonly NotableCitizen[] }): void {
+    this.clear();
+    for (const citizen of data.living.slice(0, this.maxLiving)) {
+      this.living.set(citizen.id, { ...citizen, techniques: [...citizen.techniques], living: true });
+    }
+    for (const ancestor of data.ancestors.slice(0, this.maxAncestors)) {
+      this.ancestors.push({ ...ancestor, techniques: [...ancestor.techniques], living: false });
+    }
+  }
 }

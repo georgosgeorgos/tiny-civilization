@@ -74,6 +74,7 @@ import { CelebrationSystem } from "./celebration";
 import { nextQuality, parseQuality, QUALITY_PROFILES, QUALITY_STORAGE_KEY, type GraphicsQuality } from "./quality";
 import { animateTradeBoat, makeTradeBoat } from "./trade-ships";
 import { AutoTourController, type TourStop } from "./tour";
+import { computeEraProgress, stepSimulationSpeed } from "./era-progress";
 import { exchangeRegions, type NetworkConnection, type NetworkRegion } from "./simulation/network.ts";
 import { forkCulture, shouldSocietyCollapse, shouldSocietyFragment } from "./simulation/lineage.ts";
 import { generatePersonName } from "./simulation/culture.ts";
@@ -918,6 +919,12 @@ export class Game {
     document.querySelector<HTMLButtonElement>("#toggle-tour")?.addEventListener("click", () => {
       this.toggleAutoTour();
     });
+    document.querySelectorAll<HTMLButtonElement>("[data-speed]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const value = Number(button.dataset.speed);
+        if (Number.isFinite(value)) this.setObserverSpeed(value);
+      });
+    });
     document.querySelector<HTMLButtonElement>("#close-inspector")?.addEventListener("click", () => {
       this.selectionRing.visible = false;
     });
@@ -986,6 +993,15 @@ export class Game {
       })),
       societies: [...this.societies.values()].map((s) => structuredClone(s)),
       chronicle: { events: this.chronicle.getEvents(), checkpoints: this.chronicle.getCheckpoints() },
+      notables: this.notables.exportState(),
+      celestial: {
+        active: this.celestialEvent ? structuredClone(this.celestialEvent) : null,
+        lastEventDay: this.lastCelestialEventDay,
+      },
+      dilemmas: {
+        seenIds: [...this.seenDilemmas],
+        nextYear: this.nextDilemmaYear,
+      },
       camera: {
         target: [this.controls.target.x, this.controls.target.y, this.controls.target.z],
         position: [this.camera.position.x, this.camera.position.y, this.camera.position.z],
@@ -1056,8 +1072,24 @@ export class Game {
     }
     this.assignHomes();
     this.assignJobs();
-    this.notables.clear();
-    this.notables.sync(this.citizens(), yearFromDays(this.simDays), this.simulation.snapshot.era);
+    if (save.notables) {
+      this.notables.importState(save.notables);
+    } else {
+      this.notables.clear();
+      this.notables.sync(this.citizens(), yearFromDays(this.simDays), this.simulation.snapshot.era);
+    }
+    if (save.celestial) {
+      this.celestialEvent = save.celestial.active ? structuredClone(save.celestial.active) : null;
+      this.lastCelestialEventDay = save.celestial.lastEventDay;
+    } else {
+      this.celestialEvent = null;
+      this.lastCelestialEventDay = -300;
+    }
+    if (save.dilemmas) {
+      this.seenDilemmas.clear();
+      for (const id of save.dilemmas.seenIds) this.seenDilemmas.add(id);
+      this.nextDilemmaYear = save.dilemmas.nextYear;
+    }
     this.monumentEra = null;
     this.syncEraMonument(this.simulation.snapshot.era, false);
     this.setDirective(this.directive);
@@ -1155,6 +1187,10 @@ export class Game {
         this.capturePostcard();
       } else if (key === "g" || key === "G") {
         this.toggleAutoTour();
+      } else if (key === "[") {
+        this.setObserverSpeed(stepSimulationSpeed(this.speed, -1));
+      } else if (key === "]") {
+        this.setObserverSpeed(stepSimulationSpeed(this.speed, 1));
       } else if (key === "1") {
         this.setZoom(70);
       } else if (key === "2") {
@@ -1333,6 +1369,9 @@ export class Game {
     this.speed = value;
     const selector = document.querySelector<HTMLSelectElement>("#speed-selector");
     if (selector) selector.value = String(value);
+    document.querySelectorAll<HTMLButtonElement>("[data-speed]").forEach((button) => {
+      button.classList.toggle("active", Number(button.dataset.speed) === value);
+    });
     this.setHint(value === 0 ? "The observer paused time." : value === 96 ? "The observer selected years pace." : `The observer set time to ${value}×.`);
   }
 
@@ -4590,6 +4629,8 @@ export class Game {
       others: this.people.length - this.citizens().length, towns: this.societies.size, tradeRoutes: this.tradeRoutes.size, housing: snap.housing,
       technology: this.techLevel(),
       evolution: simulation.era,
+      eraProgress: computeEraProgress(simulation.era, simulation.capabilities).percent,
+      eraProgressDetail: computeEraProgress(simulation.era, simulation.capabilities).detail,
       capacity: simulation.populationCapacity,
       health: Math.round(simulation.health * 100),
       land: this.spacecraftMode ? Math.round(this.hullIntegrity) : Math.round(((simulation.ecology.soil + simulation.ecology.forest + simulation.ecology.fish) / 3) * 100),

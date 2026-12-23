@@ -19,6 +19,8 @@ export type CivHudState = {
   housing: number;
   technology: number;
   evolution: string;
+  eraProgress?: number;
+  eraProgressDetail?: string;
   capacity: number;
   health: number;
   land: number;
@@ -87,7 +89,13 @@ export class Hud {
     if (this.towns) this.towns.textContent = `Towns ${state.towns}`;
     if (this.trade) this.trade.textContent = `Routes ${state.tradeRoutes}`;
     if (this.technology) this.technology.textContent = `Tech ${state.technology}`;
-    if (this.evolution) this.evolution.textContent = `${state.evolution} · cap ${state.capacity}`;
+    if (this.evolution) {
+      this.evolution.textContent = `${state.evolution} · cap ${state.capacity}`;
+      if (state.eraProgress !== undefined) {
+        this.evolution.style.setProperty("--level", `${Math.max(0, Math.min(100, state.eraProgress))}%`);
+      }
+      if (state.eraProgressDetail) this.evolution.title = state.eraProgressDetail;
+    }
     if (this.culture) this.culture.textContent = state.culture;
     if (this.outlook) this.outlook.textContent = state.outlook;
     if (this.cause) this.cause.textContent = state.cause;

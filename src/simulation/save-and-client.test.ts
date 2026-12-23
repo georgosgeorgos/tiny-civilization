@@ -6,6 +6,87 @@ import { EventChronicle } from "./chronicle.ts";
 import { parseWorldSave, serializeWorldSave, WORLD_SAVE_SCHEMA, type WorldSaveFile } from "../world-save.ts";
 import { DEFAULT_CONFIG } from "../config.ts";
 import { emptyCounts } from "../ai.ts";
+import { NotableRegistry } from "../notables.ts";
+
+test("WorldSaveFile preserves notables, ancestors, celestial state, and seen dilemmas across roundtrip", () => {
+  const engine = new SimulationEngine(55, { food: 30, wood: 18, gold: 44 }, 14);
+  const registry = new NotableRegistry();
+  registry.sync(
+    [
+      {
+        id: "c1",
+        name: "Tala",
+        age: 34,
+        role: "merchant",
+        strategy: { cooperation: 0.7, curiosity: 0.6, culturalMobility: 0.8, stewardship: 0.5, resilience: 0.6, caution: 0.4, workEffort: 0.7 },
+        knowledgeCarrier: ["sailcraft"],
+      },
+      {
+        id: "c2",
+        name: "Oren",
+        age: 66,
+        role: "villager",
+        strategy: { cooperation: 0.6, curiosity: 0.5, culturalMobility: 0.4, stewardship: 0.8, resilience: 0.7, caution: 0.6, workEffort: 0.5 },
+        knowledgeCarrier: [],
+      },
+    ],
+    10,
+    "Maritime",
+  );
+  // Oren passes away, becoming an honored ancestor.
+  registry.sync(
+    [
+      {
+        id: "c1",
+        name: "Tala",
+        age: 40,
+        role: "merchant",
+        strategy: { cooperation: 0.7, curiosity: 0.6, culturalMobility: 0.8, stewardship: 0.5, resilience: 0.6, caution: 0.4, workEffort: 0.7 },
+        knowledgeCarrier: ["sailcraft"],
+      },
+    ],
+    16,
+    "Maritime",
+  );
+
+  const save: WorldSaveFile = {
+    schema: WORLD_SAVE_SCHEMA,
+    savedAt: "2026-12-22T00:00:00.000Z",
+    config: DEFAULT_CONFIG,
+    simDays: 192,
+    weatherDays: 80,
+    stores: { food: 30, wood: 18, gold: 44 },
+    mood: 68,
+    technology: 14,
+    hullIntegrity: 100,
+    directive: "wealth",
+    directiveQueue: [],
+    directiveHistory: ["favor trade"],
+    engineCheckpoint: engine.checkpoint,
+    worldState: { tiles: [], biomeOverrides: [], landmarkOverrides: [], regionInnovations: [] },
+    people: [],
+    societies: [],
+    chronicle: { events: [], checkpoints: [] },
+    notables: registry.exportState(),
+    celestial: {
+      active: { kind: "comet", name: "Great Comet", startDay: 190, endDay: 199.6, progress: 0.2 },
+      lastEventDay: 190,
+    },
+    dilemmas: { seenIds: ["granary-charter", "harbor-strangers"], nextYear: 32 },
+    camera: { target: [0, 1, 0], position: [40, 70, 80] },
+  };
+
+  const restored = parseWorldSave(serializeWorldSave(save));
+  const restoredRegistry = new NotableRegistry();
+  restoredRegistry.importState(restored.notables!);
+  assert.equal(restoredRegistry.getLiving().length, 1);
+  assert.equal(restoredRegistry.getLiving()[0]?.name, "Tala");
+  assert.equal(restoredRegistry.getAncestors().length, 1);
+  assert.equal(restoredRegistry.getAncestors()[0]?.name, "Oren");
+  assert.equal(restored.celestial?.active?.kind, "comet");
+  assert.equal(restored.celestial?.lastEventDay, 190);
+  assert.deepEqual(restored.dilemmas?.seenIds, ["granary-charter", "harbor-strangers"]);
+});
 
 test("SimulationClient.loadCheckpoint restores portable checkpoint and continues deterministically", () => {
   const engine = new SimulationEngine(42, { food: 30, wood: 20, gold: 50 }, 10);
