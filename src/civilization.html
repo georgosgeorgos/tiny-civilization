@@ -17,6 +17,7 @@
           <button type="button" id="toggle-quality" class="new-world" title="Cycle graphics quality (Balanced / High / Eco)">Quality: Balanced</button>
           <button type="button" id="toggle-tour" class="new-world" aria-pressed="false" title="Cinematic auto-tour of landmarks, ships, and notable citizens (G)">Tour</button>
           <button type="button" id="toggle-cinematic" class="new-world" title="Hide interface for cinematic view (H)">Hide HUD</button>
+          <button type="button" id="toggle-shortcuts" class="new-world" aria-label="Keyboard shortcuts and observer guide" title="Keyboard shortcuts & guide (?)">?</button>
         </div>
         <div class="stats">
           <span id="stat-turn">Year 1 · Spring</span>
@@ -122,6 +123,42 @@
         <form id="world-run-form" class="world-run-form"><label>Run <input id="world-run-years" type="number" min="1" max="10000" step="1" value="100" required aria-label="Years to simulate" /> years</label><button id="run-world" type="submit">Simulate</button><button id="stop-world-run" type="button" disabled>Stop run</button><span id="world-run-status" role="status">Every generation, building, and settlement advances. Runs need this page to stay open.</span></form>
       </footer>
     </div>
+    <dialog id="shortcuts-dialog" class="setup shortcuts-dialog" aria-labelledby="shortcuts-title">
+      <div class="shortcuts-inner">
+        <div class="shortcuts-head">
+          <div>
+            <p class="eyebrow">Observer guide</p>
+            <h1 id="shortcuts-title">Keyboard Shortcuts &amp; Controls</h1>
+          </div>
+          <button type="button" id="close-shortcuts" class="icon-close" aria-label="Close shortcuts guide">×</button>
+        </div>
+        <div class="shortcuts-grid">
+          <section>
+            <h2>Camera &amp; Views</h2>
+            <dl class="shortcut-list">
+              <div><dt>Drag / Scroll</dt><dd>Orbit &amp; zoom camera</dd></div>
+              <div><dt>WASD / Arrows</dt><dd>Pan across the world</dd></div>
+              <div><dt>Click tile</dt><dd>Travel &amp; inspect tile / resident</dd></div>
+              <div><dt>1 – 4</dt><dd>Local, World, Universe, Subatomic views</dd></div>
+              <div><dt>G</dt><dd>Toggle Cinematic Auto-Tour</dd></div>
+              <div><dt>R</dt><dd>Recenter on home settlement</dd></div>
+            </dl>
+          </section>
+          <section>
+            <h2>Time &amp; Observatory</h2>
+            <dl class="shortcut-list">
+              <div><dt>Space</dt><dd>Pause / resume simulation</dd></div>
+              <div><dt>[ / ]</dt><dd>Step speed slower / faster</dd></div>
+              <div><dt>T</dt><dd>Trends, Society, Eras &amp; Chronicle</dd></div>
+              <div><dt>P</dt><dd>Save framed PNG Postcard</dd></div>
+              <div><dt>M</dt><dd>Toggle ambient ocean soundscape</dd></div>
+              <div><dt>H / ?</dt><dd>Hide HUD · Show this guide</dd></div>
+            </dl>
+          </section>
+        </div>
+        <p class="shortcuts-tip">Tip: Open <b>Trends (T)</b> to explore SVG sparklines, click any <b>Notable Citizen</b> or <b>Neighbor</b> to visit them, or export a Markdown <b>Saga</b> from the Chronicle tab.</p>
+      </div>
+    </dialog>
     <dialog id="setup" class="setup" aria-labelledby="setup-title">
       <form id="setup-form" method="dialog">
         <p class="eyebrow">New chronicle</p>

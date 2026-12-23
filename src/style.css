@@ -924,3 +924,20 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   white-space: nowrap;
 }
 .welcome-toast button:hover { background: var(--accent); color: #072017; }
+
+/* Keyboard Shortcuts & Observer Guide Dialog */
+.shortcuts-dialog { width: min(640px, calc(100vw - 24px)); }
+.shortcuts-inner { padding: 22px 24px; display: grid; gap: 14px; font-family: "Segoe UI", sans-serif; }
+.shortcuts-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.shortcuts-head h1 { margin: 2px 0 0; font: 700 22px/1.15 "Iowan Old Style", Palatino, serif; }
+.shortcuts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.shortcuts-grid h2 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
+.shortcut-list { margin: 0; display: grid; gap: 6px; font-size: 12px; }
+.shortcut-list div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding-bottom: 5px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+.shortcut-list dt { font-weight: 700; color: var(--ink); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; white-space: nowrap; }
+.shortcut-list dd { margin: 0; color: var(--muted); text-align: right; font-size: 11px; }
+.shortcuts-tip { margin: 0; padding: 9px 11px; border-radius: 9px; background: rgba(124, 224, 194, 0.09); border: 1px solid rgba(124, 224, 194, 0.2); font-size: 11px; line-height: 1.45; color: var(--muted); }
+.shortcuts-tip b { color: var(--ink); }
+@media (max-width: 640px) {
+  .shortcuts-grid { grid-template-columns: 1fr; }
+}

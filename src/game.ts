@@ -36,6 +36,7 @@ import {
   makeSandMaterial,
   makeSheep,
   makeTileDecor,
+  SHARED_MODEL_MATERIALS,
   type PersonRole,
 } from "./models";
 import { LivingWorld, type Weather } from "./life";
@@ -76,6 +77,7 @@ import { animateTradeBoat, makeTradeBoat } from "./trade-ships";
 import { AutoTourController, type TourStop } from "./tour";
 import { computeEraProgress, stepSimulationSpeed } from "./era-progress";
 import { downloadSagaMarkdown } from "./saga-export";
+import { disposeObject3D } from "./dispose";
 import { exchangeRegions, type NetworkConnection, type NetworkRegion } from "./simulation/network.ts";
 import { forkCulture, shouldSocietyCollapse, shouldSocietyFragment } from "./simulation/lineage.ts";
 import { generatePersonName } from "./simulation/culture.ts";
@@ -548,9 +550,20 @@ export class Game {
       if (keepIslands.has(tile.islandId)) continue;
       if (hexDistance(tile.q - fq, tile.r - fr) <= UNLOAD_RADIUS) continue;
       this.tileGroup.remove(tile.mesh);
-      tile.topMat.dispose();
+      this.disposeTileSubtree(tile.mesh);
       this.tiles.delete(key);
     }
+    this.pruneAnimatedRegistries();
+  }
+
+  private disposeTileSubtree(object: THREE.Object3D): void {
+    disposeObject3D(object, {
+      skipGeometries: new Set<THREE.BufferGeometry>([this.hexGeo, this.coastalFoamGeo]),
+      skipMaterials: new Set<THREE.Material>([this.coastalFoamMat, ...SHARED_MODEL_MATERIALS]),
+    });
+  }
+
+  private pruneAnimatedRegistries(): void {
     const isLive = (obj: THREE.Object3D) => obj.parent !== null;
     this.swaying.splice(0, this.swaying.length, ...this.swaying.filter(isLive));
     this.smokeStacks.splice(0, this.smokeStacks.length, ...this.smokeStacks.filter(isLive));
@@ -914,6 +927,15 @@ export class Game {
     };
     document.querySelector<HTMLButtonElement>("#toggle-cinematic")?.addEventListener("click", toggleCinematic);
     document.querySelector<HTMLButtonElement>("#exit-cinematic")?.addEventListener("click", toggleCinematic);
+    const shortcutsDialog = document.querySelector<HTMLDialogElement>("#shortcuts-dialog");
+    document.querySelector<HTMLButtonElement>("#toggle-shortcuts")?.addEventListener("click", () => {
+      if (shortcutsDialog?.open) shortcutsDialog.close();
+      else shortcutsDialog?.showModal();
+    });
+    document.querySelector<HTMLButtonElement>("#close-shortcuts")?.addEventListener("click", () => shortcutsDialog?.close());
+    shortcutsDialog?.addEventListener("click", (event) => {
+      if (event.target === shortcutsDialog) shortcutsDialog.close();
+    });
     const soundBtn = document.querySelector<HTMLButtonElement>("#toggle-sound");
     soundBtn?.addEventListener("click", () => {
       const on = this.ambience.toggle();
@@ -1050,12 +1072,27 @@ export class Game {
     this.societies.clear();
     for (const society of save.societies) this.societies.set(society.islandId, structuredClone(society));
 
-    // Reload visible tiles so buildings, territory, and overrides reflect the saved map.
+    // Dispose and clear all rendered tiles, buildings, roads, ships, and animation registries before reload.
     for (const tile of this.tiles.values()) {
       this.tileGroup.remove(tile.mesh);
-      if (tile.buildingMesh) tile.mesh.remove(tile.buildingMesh);
+      this.disposeTileSubtree(tile.mesh);
     }
     this.tiles.clear();
+    for (const route of this.tradeRoutes.values()) {
+      this.tradeGroup.remove(route.boat);
+      this.disposeTileSubtree(route.boat);
+    }
+    this.tradeRoutes.clear();
+    for (const edge of this.roadEdges.values()) {
+      this.roadGroup.remove(edge);
+      this.disposeTileSubtree(edge);
+    }
+    this.roadEdges.clear();
+    this.swaying.length = 0;
+    this.smokeStacks.length = 0;
+    this.shrineOrbs.length = 0;
+    this.nightLights.length = 0;
+    this.popIns.length = 0;
     this.controls.target.set(...save.camera.target);
     this.camera.position.set(...save.camera.position);
     this.ensureWorld();
@@ -1199,6 +1236,10 @@ export class Game {
         this.setObserverSpeed(stepSimulationSpeed(this.speed, -1));
       } else if (key === "]") {
         this.setObserverSpeed(stepSimulationSpeed(this.speed, 1));
+      } else if (key === "?") {
+        const shortcutsDialog = document.querySelector<HTMLDialogElement>("#shortcuts-dialog");
+        if (shortcutsDialog?.open) shortcutsDialog.close();
+        else shortcutsDialog?.showModal();
       } else if (key === "1") {
         this.setZoom(70);
       } else if (key === "2") {
@@ -2557,7 +2598,10 @@ export class Game {
         tile.territory = "economic";
         tile.contestedWith = null;
       } else {
-        if (wasHome && tile.buildingMesh) tile.mesh.remove(tile.buildingMesh);
+        if (wasHome && tile.buildingMesh) {
+          tile.mesh.remove(tile.buildingMesh);
+          this.disposeTileSubtree(tile.buildingMesh);
+        }
         if (wasHome) {
           this.recordStratigraphy(tile, "abandonment", 0.42);
           tile.building = null;
@@ -2575,6 +2619,13 @@ export class Game {
       this.persistTile(tile);
     }
     this.societies.delete(society.islandId);
+    const route = this.tradeRoutes.get(society.islandId);
+    if (route) {
+      this.tradeGroup.remove(route.boat);
+      this.disposeTileSubtree(route.boat);
+      this.tradeRoutes.delete(society.islandId);
+    }
+    this.pruneAnimatedRegistries();
     for (const key of this.regionalRelations.keys()) {
       if (key.split("|").includes(society.islandId)) this.regionalRelations.delete(key);
     }
@@ -4211,7 +4262,10 @@ export class Game {
       resilience: snapshot.culture.traits.resilience,
       random: this.gameRandom,
       onDestroyBuilding: (tile) => {
-        if (tile.buildingMesh) tile.mesh.remove(tile.buildingMesh);
+        if (tile.buildingMesh) {
+          tile.mesh.remove(tile.buildingMesh);
+          this.disposeTileSubtree(tile.buildingMesh);
+        }
         this.recordStratigraphy(tile, "abandonment", 0.65);
         tile.building = null;
         tile.buildingMesh = null;
@@ -4230,6 +4284,7 @@ export class Game {
       },
     });
     if (outcome.destroyed > 0 || outcome.casualties > 0) {
+      this.pruneAnimatedRegistries();
       this.assignHomes();
       this.assignJobs();
     }

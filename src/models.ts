@@ -10,6 +10,16 @@ const darkStone = new THREE.MeshStandardMaterial({ color: 0x4e535a, roughness: 0
 const cropGreen = new THREE.MeshStandardMaterial({ color: 0x7bc44a, roughness: 0.7, flatShading: true });
 const cropRipe = new THREE.MeshStandardMaterial({ color: 0xe2c84a, roughness: 0.65, flatShading: true });
 
+export const SHARED_MODEL_MATERIALS: ReadonlySet<THREE.Material> = new Set([
+  bark,
+  pine,
+  roundLeaf,
+  stone,
+  darkStone,
+  cropGreen,
+  cropRipe,
+]);
+
 function shadow(mesh: THREE.Mesh): THREE.Mesh {
   mesh.castShadow = true;
   mesh.receiveShadow = true;

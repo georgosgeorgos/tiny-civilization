@@ -13,7 +13,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes("/node_modules/three/src/renderers/")) return "three-renderer";
+          const normalized = id.replace(/\\/g, "/");
+          if (normalized.includes("/node_modules/three/examples/jsm/")) return "three-addons";
+          if (normalized.includes("/node_modules/three/")) return "three-core";
         },
       },
     },

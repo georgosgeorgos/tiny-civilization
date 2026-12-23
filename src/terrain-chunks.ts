@@ -76,6 +76,9 @@ export class TerrainChunks {
       const cq = chunk.q * WORLD_CHUNK_SIZE + WORLD_CHUNK_SIZE / 2;
       const cr = chunk.r * WORLD_CHUNK_SIZE + WORLD_CHUNK_SIZE / 2;
       if (hexDistance(cq - focusQ, cr - focusR) <= this.farRadius + WORLD_CHUNK_SIZE * 2) continue;
+      chunk.group.traverse((child) => {
+        if (child instanceof THREE.InstancedMesh) child.dispose();
+      });
       this.group.remove(chunk.group);
       this.chunks.delete(key);
     }
