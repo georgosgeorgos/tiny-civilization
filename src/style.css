@@ -1059,3 +1059,16 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   background: rgba(124, 224, 194, 0.16);
   box-shadow: 0 0 0 1px rgba(124, 224, 194, 0.28);
 }
+.share-caption-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  background: rgba(124, 224, 194, 0.09);
+  border: 1px solid rgba(124, 224, 194, 0.22);
+  font-size: 10px;
+  color: #cfe4dc;
+}
+.share-caption-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

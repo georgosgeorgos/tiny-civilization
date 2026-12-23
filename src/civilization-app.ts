@@ -1,6 +1,6 @@
 import { Game } from "./game";
 import { configFromPrompt, configFromSearch } from "./config";
-import { configFromLocation, presetById, shareableUrlFromConfig } from "./presets";
+import { configFromLocation, dailyWorldConfig, presetById, seedQueryUrlFromConfig, shareableUrlFromConfig } from "./presets";
 import { parseWorldSave, PENDING_LOAD_STORAGE_KEY } from "./world-save";
 import "./style.css";
 
@@ -44,6 +44,9 @@ if (header) {
 }
 
 document.querySelector("#new-world")?.addEventListener("click", () => setup?.showModal());
+document.querySelector("#daily-world")?.addEventListener("click", () => {
+  window.location.href = seedQueryUrlFromConfig(dailyWorldConfig(), window.location.href);
+});
 document.querySelector("#setup-cancel")?.addEventListener("click", () => setup?.close());
 
 const choiceCopy: Record<string, Record<string, string>> = {

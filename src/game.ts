@@ -101,6 +101,7 @@ import { SeededRandom } from "./simulation/random.ts";
 import { applyLocustDamage, resolveCatastropheDamage, rollCatastrophe } from "./catastrophes";
 import { AmbienceEngine } from "./ambience";
 import { buildNeighborSummaries, ObserverPanel } from "./observer-panel";
+import { forkWorldSaveWithDirective, type WhatIfPolicyId } from "./timeline-lab";
 import { parseWorldSave, PENDING_LOAD_STORAGE_KEY, serializeWorldSave, WORLD_SAVE_SCHEMA, type WorldSaveFile } from "./world-save";
 import { matchKeybinding, shouldIgnoreShortcutTarget, visibleShortcutsByGroup } from "./keybindings";
 import { computeDemographics, type CatastropheState, type CivilizationGoal, type CommunicationLink, type Critter, type District, type ObservatoryView, type ObserverLens, type Person, type Society, type Tile, type TradeRoute, type WorldEvent } from "./game-types";
@@ -349,6 +350,17 @@ export class Game {
       },
       onDownloadSaga: (panelData) => this.exportChronicleMarkdown(panelData),
       onCopySeedLink: () => this.copySeedLink(),
+      onCopyCaption: (caption) => {
+        if (navigator.clipboard?.writeText) {
+          void navigator.clipboard.writeText(caption).then(
+            () => this.setHint("Copied shareable chronicle caption to clipboard."),
+            () => this.setHint(caption),
+          );
+        } else {
+          this.setHint(caption);
+        }
+      },
+      onPlayWhatIfFork: (policy) => this.playAlternateTimelineFork(policy),
       onOpen: () => this.refreshHud(),
     });
     this.gameRandom = new SeededRandom(config.seed ^ 0x47414d45);
@@ -1008,12 +1020,12 @@ export class Game {
     this.setHint(`Saved postcard PNG for Year ${yearFromDays(this.simDays)} (Seed #${this.manifest.config.seed}).`);
   }
 
-  private downloadWorldSave(): void {
+  private buildWorldSave(): WorldSaveFile {
     this.simulation.setStores({ food: this.food, wood: this.wood, gold: this.gold });
     const completed = this.simulation.drain();
     if (completed) this.applySimulationSnapshot(completed);
     this.captureChronicleCheckpoint();
-    const save: WorldSaveFile = {
+    return {
       schema: WORLD_SAVE_SCHEMA,
       savedAt: new Date().toISOString(),
       config: structuredClone(this.manifest.config),
@@ -1050,6 +1062,16 @@ export class Game {
         position: [this.camera.position.x, this.camera.position.y, this.camera.position.z],
       },
     };
+  }
+
+  private playAlternateTimelineFork(policy: WhatIfPolicyId): void {
+    const forked = forkWorldSaveWithDirective(this.buildWorldSave(), policy);
+    this.loadWorldFromJson(serializeWorldSave(forked));
+    this.setHint(`Forked into playable "${policy}" alternate timeline at Year ${yearFromDays(this.simDays)}.`);
+  }
+
+  private downloadWorldSave(): void {
+    const save = this.buildWorldSave();
     const url = URL.createObjectURL(new Blob([serializeWorldSave(save)], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
@@ -4836,6 +4858,7 @@ export class Game {
       year: yearFromDays(this.simDays),
       season: this.season,
       origin: this.origin,
+      seed: this.manifest.config.seed,
       snapshot: simulation,
       demographics: computeDemographics(this.citizens()),
       housing,

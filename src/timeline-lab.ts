@@ -2,6 +2,8 @@ import { SimulationEngine } from "./simulation/engine.ts";
 import type { EvolutionEra } from "./simulation/evolution.ts";
 import type { SimulationInputs, SimulationSnapshot } from "./simulation/types.ts";
 import type { Origin } from "./config.ts";
+import type { Directive } from "./directive.ts";
+import type { WorldSaveFile } from "./world-save.ts";
 import { EVOLUTION_ERAS } from "./era-progress.ts";
 import { emptyCounts } from "./ai.ts";
 
@@ -220,4 +222,62 @@ export function buildCausalDiff(comparison: BranchComparison): CausalDiffPill[] 
     { label: "Legitimacy", ...legitimacy },
     eraPill,
   ];
+}
+
+export function directiveForPolicy(policy: WhatIfPolicyId): Directive {
+  if (policy === "stewardship") return "culture";
+  if (policy === "trade") return "wealth";
+  if (policy === "expansion") return "growth";
+  return "food";
+}
+
+/**
+ * Fork a real WorldSaveFile into a playable alternate timeline branch without mutating the source save.
+ * Preserves every real tile, resident, dynasty, society, and engine checkpoint while shifting
+ * the council's active directive and recording the timeline divergence in the Chronicle.
+ */
+export function forkWorldSaveWithDirective(save: WorldSaveFile, policy: WhatIfPolicyId): WorldSaveFile {
+  const forked = structuredClone(save);
+  const policyDef = WHAT_IF_POLICIES.find((p) => p.id === policy);
+  const nextDirective = directiveForPolicy(policy);
+  const year = Math.floor(forked.simDays / 12) + 1;
+  const label = policyDef?.label ?? policy;
+
+  forked.savedAt = new Date().toISOString();
+  forked.directive = nextDirective;
+  forked.directiveQueue = [];
+  forked.directiveHistory = [
+    ...forked.directiveHistory.slice(-11),
+    `Y${year} · Forked timeline → ${label}`,
+  ];
+
+  // Apply a gentle, bounded cultural orientation matching the chosen alternate-history path.
+  const traits = forked.engineCheckpoint.culture.traits;
+  const bump = (key: keyof typeof traits, delta: number) => {
+    traits[key] = Math.max(0.05, Math.min(0.95, traits[key] + delta));
+  };
+  if (policy === "stewardship") { bump("stewardship", 0.08); bump("resilience", 0.05); }
+  else if (policy === "trade") { bump("curiosity", 0.08); bump("mobility", 0.06); }
+  else if (policy === "expansion") { bump("mobility", 0.08); bump("stewardship", -0.05); }
+  else { bump("resilience", 0.08); bump("cooperation", 0.05); }
+
+  const maxId = forked.chronicle.events.reduce((m, e) => Math.max(m, e.id), 0);
+  const pop = forked.people.filter((p) => !p.tribe).length;
+  forked.chronicle.events.push({
+    id: maxId + 1,
+    day: Math.floor(forked.simDays),
+    year,
+    kind: "milestone",
+    message: `Timeline forked: entered ${label} alternate branch.`,
+    regions: ["player"],
+    metrics: {
+      population: pop,
+      food: Math.round(forked.stores.food),
+      gold: Math.round(forked.stores.gold),
+      knowledge: Math.round(forked.technology),
+      towns: 1 + forked.societies.length,
+    },
+  });
+
+  return forked;
 }

@@ -141,3 +141,32 @@ export function parseSeedParam(search: string, hash = ""): number | null {
   };
   return tryParse(search) ?? tryParse(hash);
 }
+
+/** Deterministic UTC daily world seed formatted as a YYYYMMDD positive integer. */
+export function dailyWorldSeed(date: Date = new Date()): number {
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + 1;
+  const day = date.getUTCDate();
+  return year * 10000 + month * 100 + day;
+}
+
+/** Deterministic shared world configuration for a given UTC calendar day. */
+export function dailyWorldConfig(date: Date = new Date()): SimulationConfig {
+  const seed = dailyWorldSeed(date);
+  const preset = WORLD_PRESETS[seed % WORLD_PRESETS.length] ?? WORLD_PRESETS[0]!;
+  return { ...preset.config, seed };
+}
+
+/** Compact one-line shareable chronicle caption for the current world (highlights Daily World when seed matches today's UTC seed). */
+export function formatDailyShareCaption(
+  year: number,
+  era: string,
+  population: number,
+  seed: number,
+  date: Date = new Date(),
+): string {
+  const todaySeed = dailyWorldSeed(date);
+  const isoDay = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+  const label = seed === todaySeed ? `Daily World ${isoDay}` : `World #${seed}`;
+  return `Tiny Civilization · ${label} · Y${year} ${era} · ${population} residents`;
+}

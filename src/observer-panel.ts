@@ -7,6 +7,7 @@ import type { NotableCitizen } from "./notables";
 import { ERA_MONUMENT_TITLES, EVOLUTION_ERAS } from "./era-progress.ts";
 import { politicalSummary } from "./simulation/institutions.ts";
 import { buildCausalDiff, simulateAlternateHistory, WHAT_IF_POLICIES, type BranchComparison, type WhatIfPolicyId } from "./timeline-lab";
+import { formatDailyShareCaption } from "./presets.ts";
 
 export type NeighborSummary = {
   id: string;
@@ -22,6 +23,7 @@ export type ObserverPanelData = {
   year: number;
   season: string;
   origin: string;
+  seed?: number;
   snapshot: Readonly<SimulationSnapshot>;
   demographics: Demographics;
   housing: number;
@@ -185,6 +187,8 @@ export class ObserverPanel {
   private onFocusCitizen?: (personId: string) => void;
   private onDownloadSaga?: (data: ObserverPanelData) => void;
   private onCopySeedLink?: () => void;
+  private onCopyCaption?: (caption: string) => void;
+  private onPlayWhatIfFork?: (policy: WhatIfPolicyId) => void;
   private onOpen?: () => void;
 
   constructor(callbacks?: {
@@ -193,6 +197,8 @@ export class ObserverPanel {
     onFocusCitizen?: (personId: string) => void;
     onDownloadSaga?: (data: ObserverPanelData) => void;
     onCopySeedLink?: () => void;
+    onCopyCaption?: (caption: string) => void;
+    onPlayWhatIfFork?: (policy: WhatIfPolicyId) => void;
     onOpen?: () => void;
   }) {
     this.onFocusSociety = callbacks?.onFocusSociety;
@@ -200,6 +206,8 @@ export class ObserverPanel {
     this.onFocusCitizen = callbacks?.onFocusCitizen;
     this.onDownloadSaga = callbacks?.onDownloadSaga;
     this.onCopySeedLink = callbacks?.onCopySeedLink;
+    this.onCopyCaption = callbacks?.onCopyCaption;
+    this.onPlayWhatIfFork = callbacks?.onPlayWhatIfFork;
     this.onOpen = callbacks?.onOpen;
     this.toggleBtn?.addEventListener("click", () => this.toggle());
     document.querySelector<HTMLButtonElement>("#close-trends")?.addEventListener("click", () => this.setOpen(false));
@@ -251,7 +259,7 @@ export class ObserverPanel {
       });
     });
     this.body?.addEventListener("click", (event) => {
-      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-focus-society], [data-chronicle-filter], [data-focus-monument], [data-focus-citizen], [data-download-saga], [data-run-whatif]");
+      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-focus-society], [data-chronicle-filter], [data-focus-monument], [data-focus-citizen], [data-download-saga], [data-run-whatif], [data-play-whatif], [data-copy-caption]");
       if (!target) return;
       if (target.dataset.focusSociety) {
         this.onFocusSociety?.(target.dataset.focusSociety);
@@ -267,6 +275,10 @@ export class ObserverPanel {
         if (this.lastData) this.onDownloadSaga?.(this.lastData);
       } else if (target.dataset.runWhatif !== undefined) {
         this.runWhatIfBranch();
+      } else if (target.dataset.playWhatif !== undefined) {
+        this.onPlayWhatIfFork?.(this.whatIfPolicy);
+      } else if (target.dataset.copyCaption) {
+        this.onCopyCaption?.(target.dataset.copyCaption);
       } else if (target.dataset.chronicleFilter) {
         this.filter = target.dataset.chronicleFilter as ChronicleFilter;
         this.render();
@@ -399,7 +411,12 @@ export class ObserverPanel {
         label: e.message,
       }));
 
+    const shareCaption = data.seed !== undefined
+      ? formatDailyShareCaption(data.year, data.snapshot.era, data.demographics.children + data.demographics.adults + data.demographics.elders, data.seed)
+      : null;
+
     this.body.innerHTML = `
+      ${shareCaption ? `<div class="share-caption-bar"><span>${esc(shareCaption)}</span><button type="button" class="drawer-export-btn" data-copy-caption="${esc(shareCaption)}">Copy</button></div>` : ""}
       <div class="panel-card">
         <div class="panel-card-title">Generations · ${data.demographics.children + data.demographics.adults + data.demographics.elders} / ${data.housing} housing</div>
         <div class="demo-bar" role="img" aria-label="Generations: ${data.demographics.children} children, ${data.demographics.adults} working adults, ${data.demographics.elders} elders" title="Children ${data.demographics.children}, Working Adults ${data.demographics.adults}, Elders ${data.demographics.elders}">
@@ -504,7 +521,12 @@ export class ObserverPanel {
       ? `<div class="ancestor-list">${data.ancestors.map((a) => `<span>${esc(a.name)} · ${esc(a.title)} (Y${a.notedYear}–Y${a.passedYear ?? data.year})</span>`).join("")}</div>`
       : "";
 
+    const shareCaption = data.seed !== undefined
+      ? formatDailyShareCaption(data.year, data.snapshot.era, data.demographics.children + data.demographics.adults + data.demographics.elders, data.seed)
+      : null;
+
     this.body.innerHTML = `
+      ${shareCaption ? `<div class="share-caption-bar"><span>${esc(shareCaption)}</span><button type="button" class="drawer-export-btn" data-copy-caption="${esc(shareCaption)}">Copy</button></div>` : ""}
       <div class="panel-card">
         <div class="panel-card-title">Civilization Profile</div>
         <div class="profile-grid">
@@ -650,7 +672,12 @@ export class ObserverPanel {
       </div>
     ` : "";
 
+    const shareCaption = data.seed !== undefined
+      ? formatDailyShareCaption(data.year, data.snapshot.era, data.demographics.children + data.demographics.adults + data.demographics.elders, data.seed)
+      : null;
+
     this.body.innerHTML = `
+      ${shareCaption ? `<div class="share-caption-bar"><span>${esc(shareCaption)}</span><button type="button" class="drawer-export-btn" data-copy-caption="${esc(shareCaption)}">Copy</button></div>` : ""}
       <div class="panel-card">
         <div class="monument-banner">
           <div>
@@ -669,7 +696,8 @@ export class ObserverPanel {
         ${causalEvents ? `<ul class="epoch-highlights">${causalEvents}</ul>` : ""}
         <div class="whatif-controls">
           <select id="whatif-policy" aria-label="Alternate history policy">${policyOptions}</select>
-          <button type="button" class="visit-monument" data-run-whatif="true" ${activeCp?.snapshot.continuation ? "" : "disabled"}>Fork +25 yr</button>
+          <button type="button" class="visit-monument" data-run-whatif="true" ${activeCp?.snapshot.continuation ? "" : "disabled"}>Preview +25 yr</button>
+          <button type="button" class="visit-monument" data-play-whatif="true" title="Fork your current live settlement into a playable alternate branch">Play Fork</button>
         </div>
         ${branchHtml}
       </div>
