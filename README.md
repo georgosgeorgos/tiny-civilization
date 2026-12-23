@@ -33,25 +33,33 @@ or your interventions.
    (*Temperate Archipelago*, *Volcanic Frontier*, *Frozen Fjord*, and *Lush
    Atoll*), four origins, four geographies (continental, archipelago, shattered,
    or wild frontier), a custom world seed, and a first aim: prosper, endure a
-   winter, or connect distant settlements. **Share** copies a shareable `#seed=...`
-   link for the current world.
+   winter, or connect distant settlements. **Copy Seed** (`C`) or **Share**
+   copies a deterministic `?seed=...` / `#seed=...` link to bookmark and replay
+   the exact starting world.
 2. **Watch & inspect.** The council acts on its own. Drag to orbit, scroll to
    zoom, use `WASD` or arrow keys to pan, and click any tile to travel and open
    the **Tile Inspector**. The **Local**, **World**, **Universe**, and
    **Subatomic** views (`1`–`4`) change the scale, and the **Lens** menu follows
    the settlement, its working lands, a citizen, a neighbor society, or the
    regional network.
-3. **Explore Trends, Society & Eras.** Press `T` (or click **Trends**) to open
-   the observer drawer:
-   - **Trends:** Generations bar and multi-series SVG sparklines for population,
-     economy, living land/ecology, and health/stability.
+3. **Explore Trends, Society, Eras & What-If Lab.** Press `T` (or click
+   **Trends**) to open the observer drawer (with one-click **Copy Seed** and
+   **Export .md** actions in the header):
+   - **Trends:** Generations bar and multi-series SVG sparklines with causal
+     turning-point markers (hover dots for major dilemmas, wildfires, eras, and
+     crises).
    - **Society:** Era, climate regime, moon phase, celestial spectacles,
-     **Notable Citizens** (with evolving titles, life stories, and honored
-     ancestors—click any notable to follow them), cultural traits, institutions,
-     innovations, practices, and clickable neighboring societies.
-   - **Eras:** Tracks your evolving **3D Era Monument** (*Hearth Circle* →
-     *Starlight Tether*) with a **Visit** camera shortcut and epoch summaries.
-   - **Chronicle:** Filterable historical event log.
+     **Notable Dynasties** (multi-generational houses with inherited ethos
+     badges—click any living notable to smoothly focus the 3D camera onto their
+     **Dynasty Beacon**), political legitimacy summary, sticky institutions &
+     factions, innovations, practices, and clickable neighboring societies.
+   - **Eras & What-If Lab:** Tracks your evolving **3D Era Monument** (*Hearth
+     Circle* → *Starlight Tether*) ringed by permanent **Dilemma Relics**, plus
+     an interactive **History Scrubber** and **What-If Fork (+25 yr)** with
+     color-coded causal diff pills (Canopy, Pop Cap, Legitimacy, Era).
+   - **Chronicle:** Filterable historical event log and **Export .md** /
+     **Download Saga** Markdown booklet export (eras, ecological verdict,
+     surviving dynasties, dilemmas & relics, and annals).
 4. **Propose a change & resolve dilemmas.** Click a quick priority chip or write
    priorities such as `secure food, then favor trade`. Periodic **Council
    Dilemma** cards let you enact a decree or let the AI council auto-resolve
@@ -70,13 +78,16 @@ or your interventions.
 | `Space` | Pause / resume simulation |
 | `[` / `]` | Step simulation speed slower / faster |
 | `T` | Toggle Trends, Society, Eras & Chronicle drawer |
+| `E` | Export World Chronicle as Markdown (`.md`) |
+| `C` | Copy deterministic `?seed=` share link |
 | `P` | Export a framed PNG Postcard snapshot |
 | `M` | Toggle procedural ocean & weather soundscape |
 | `H` | Toggle cinematic (HUD-free) mode |
 | `G` | Toggle gentle Cinematic Auto-Tour camera |
 | `R` | Recenter observer on the home settlement |
 | `1`–`4` | Switch between Local, World, Universe, and Subatomic views |
-| `Esc` | Dismiss Tile Inspector or Trends drawer |
+| `?` | Toggle Keyboard Shortcuts & Observer Guide overlay |
+| `Esc` | Dismiss Tile Inspector, drawer, or shortcuts overlay |
 
 Writing a jump such as `advance 1 million years` runs a statistical projection
 instead, with the settlement's inputs held fixed. Unlike the year controls, it
@@ -101,12 +112,14 @@ People and settlements on screen are coupled to the research engine in
   population and elapsed time. Aging, migration, neighboring societies, and
   settlement collapse change who lives in the world. Collapsed neighbors are not
   automatically refounded.
-- **The land keeps a record.** Farming and extraction wear it down; fallow land
-  and forests can recover. Cultural effects are bounded, so accumulated customs
-  cannot destroy or restore an entire ecosystem instantly, and practices lost in
-  a crisis can be learned again.
-- **Societies keep evolving.** Institutions, diplomacy, cultural lineages, and
-  innovation change alongside the economy and generations.
+- **The land keeps a record.** Watershed moisture, microclimate, thermal crop
+  stress, spatial disease contagion, and endogenous drought wildfires shape
+  soil and canopy. Severely degraded land experiences Allee recovery slowdown,
+  while fallow stewardship lets soil and forests rebound.
+- **Societies keep evolving.** Sticky institutions persist while legitimacy
+  holds, factions emerge under inequality, neighboring cultures diverge under
+  crisis or selectively adopt practices from higher-legitimacy trade partners,
+  and war outcomes carry concrete tribute or reparations stakes.
 
 This is a simplified exploratory model, not a calibrated historical prediction.
 Founding populations, household formation, and disease waves are abstracted
@@ -143,10 +156,10 @@ and demographic rules differ from older runs.
 | `src/main.ts` | Browser entry point |
 | `src/civilization-app.ts` and `src/civilization.html` | App setup, presets, and interface |
 | `src/game.ts` | Visible 3D world, people, councils, settlements, and browser lifecycle |
-| `src/observer-panel.ts` | Trends SVG sparklines, Society/Notables, Era Recap, Chronicle, and Tile Inspector |
-| `src/era-monuments.ts` and `src/celebration.ts` | Evolving 3D era landmarks and celebratory sky-lanterns |
-| `src/dilemmas.ts`, `src/notables.ts`, `src/celestial.ts` | Historical dilemmas, notable citizens, lunar phases, aurora, and comets/eclipses |
-| `src/world-save.ts`, `src/presets.ts`, `src/postcard.ts` | Complete world save/load, curated presets/hash seeds, and PNG postcards |
+| `src/observer-panel.ts` and `src/timeline-lab.ts` | Trends sparklines with turning-point markers, Society/Dynasties, History Scrubber & What-If Lab, Chronicle, and Tile Inspector |
+| `src/era-monuments.ts` and `src/celebration.ts` | Evolving 3D era landmarks, Dilemma Relics, Dynasty Beacons, and celebratory sky-lanterns |
+| `src/dilemmas.ts`, `src/notables.ts`, `src/celestial.ts` | Historical dilemmas, notable dynasties & ethos, lunar phases, aurora, and comets/eclipses |
+| `src/world-save.ts`, `src/presets.ts`, `src/saga-export.ts`, `src/postcard.ts` | Complete world save/load, curated presets/`?seed=` links, Markdown Chronicle export, and PNG postcards |
 | `src/ambience.ts` and `src/quality.ts` | Opt-in Web Audio soundscape and High/Balanced/Eco graphics presets |
 | `src/population.ts` and `src/catastrophes.ts` | Births, aging mortality, hardship losses, and natural catastrophes |
 | `src/directive.ts` and `src/openrouter.ts` | Local proposal rules and the optional AI council interpreter |

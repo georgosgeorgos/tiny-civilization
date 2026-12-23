@@ -1288,6 +1288,11 @@ export class Game {
         }
       } else if (action === "trends") {
         this.observerPanel.toggle();
+      } else if (action === "export-chronicle") {
+        this.refreshHud();
+        document.querySelector<HTMLButtonElement>("#export-chronicle-md")?.click();
+      } else if (action === "copy-seed") {
+        document.querySelector<HTMLButtonElement>("#copy-seed-link")?.click();
       } else if (action === "cinematic") {
         document.querySelector("#app")?.classList.toggle("cinematic");
       } else if (action === "sound") {

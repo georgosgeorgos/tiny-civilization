@@ -5,6 +5,8 @@ export type KeybindingAction =
   | "speed-down"
   | "speed-up"
   | "trends"
+  | "export-chronicle"
+  | "copy-seed"
   | "postcard"
   | "sound"
   | "cinematic"
@@ -41,6 +43,8 @@ export const KEY_BINDINGS: readonly KeybindingDef[] = [
   { action: "speed-down", group: "observatory", keys: ["["], displayKey: "[ / ]", description: "Step speed slower / faster" },
   { action: "speed-up", group: "observatory", keys: ["]"], displayKey: "", description: "" },
   { action: "trends", group: "observatory", keys: ["t", "T"], displayKey: "T", description: "Trends, Society, Eras & Chronicle" },
+  { action: "export-chronicle", group: "observatory", keys: ["e", "E"], displayKey: "E", description: "Export World Chronicle (.md)" },
+  { action: "copy-seed", group: "observatory", keys: ["c", "C"], displayKey: "C", description: "Copy deterministic ?seed= link" },
   { action: "postcard", group: "observatory", keys: ["p", "P"], displayKey: "P", description: "Save framed PNG Postcard" },
   { action: "sound", group: "observatory", keys: ["m", "M"], displayKey: "M", description: "Toggle ambient ocean soundscape" },
   { action: "cinematic", group: "observatory", keys: ["h", "H"], displayKey: "H", description: "Hide / show HUD" },
