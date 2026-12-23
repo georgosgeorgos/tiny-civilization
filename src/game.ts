@@ -70,6 +70,8 @@ import { downloadPostcardPng } from "./postcard";
 import { shareableUrlFromConfig } from "./presets";
 import { NotableRegistry } from "./notables";
 import { advanceCelestialEvent, moonPhaseFromDays, rollCelestialEvent, type CelestialEventState } from "./celestial";
+import { CelebrationSystem } from "./celebration";
+import { nextQuality, parseQuality, QUALITY_PROFILES, QUALITY_STORAGE_KEY, type GraphicsQuality } from "./quality";
 import { exchangeRegions, type NetworkConnection, type NetworkRegion } from "./simulation/network.ts";
 import { forkCulture, shouldSocietyCollapse, shouldSocietyFragment } from "./simulation/lineage.ts";
 import { generatePersonName } from "./simulation/culture.ts";
@@ -226,8 +228,10 @@ export class Game {
   private readonly societies = new Map<string, Society>();
   private readonly animals: Critter[] = [];
   private readonly life = new LivingWorld();
+  private readonly celebrations = new CelebrationSystem();
   private running = true;
   private hudTimer = 0;
+  private qualityPreset: GraphicsQuality = "balanced";
   private renderScale = 1.5;
   private qualityTimer = 0;
   private qualityFrames = 0;
@@ -432,6 +436,7 @@ export class Game {
     this.scene.add(this.communicationGroup);
     this.scene.add(this.peopleGroup);
     this.scene.add(this.life.group);
+    this.scene.add(this.celebrations.group);
     this.scene.add(this.monumentGroup);
     this.selectionRing = createHexRing(HEX_SIZE * 0.96);
     this.selectionRing.visible = false;
@@ -453,6 +458,8 @@ export class Game {
     this.composer.addPass(new OutputPass());
 
     this.bindUi();
+    this.initQualityPreset();
+    this.initWelcomeToast();
     this.bindObserverNavigation();
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -901,6 +908,9 @@ export class Game {
       soundBtn.classList.toggle("active", on);
       soundBtn.textContent = on ? "Sound: On" : "Sound";
       soundBtn.setAttribute("aria-pressed", String(on));
+    });
+    document.querySelector<HTMLButtonElement>("#toggle-quality")?.addEventListener("click", () => {
+      this.applyQualityPreset(nextQuality(this.qualityPreset), true);
     });
     document.querySelector<HTMLButtonElement>("#close-inspector")?.addEventListener("click", () => {
       this.selectionRing.visible = false;
@@ -3192,6 +3202,7 @@ export class Game {
       } else if (roll < 0.08 && this.event === "none") {
         this.event = "festival";
         this.eventUntil = this.simDays + 0.55;
+        if (!this.batchUpdating) this.triggerCelebration();
         this.setHint("A festival night. Mood lifts across the isles.");
       } else if (roll > 0.84 && roll < 0.9 && this.discovered.has("volcano") && this.event === "none" && this.simDays - this.lastEruptionDay > 20 * 12) {
         this.event = "ash";
@@ -3594,6 +3605,7 @@ export class Game {
     if (announce && prevEra && prevEra !== era) {
       const info = ERA_MONUMENT_TITLES[era];
       this.ambience.playMilestone();
+      this.triggerCelebration();
       this.hud.showBanner(`New Era: ${era} — ${info.name} rises`, "triumph");
       this.setHint(`The civilization enters the ${era} era. ${info.name} now stands at the settlement heart.`);
     }
@@ -4485,7 +4497,10 @@ export class Game {
     const cycle: CivilizationGoal[] = ["survive", "prosper", "explore", "knowledge", "network"];
     this.goal = cycle[(cycle.indexOf(completed) + 1) % cycle.length] ?? "prosper";
     this.goalTier += 1;
-    if (!this.batchUpdating) this.ambience.playMilestone();
+    if (!this.batchUpdating) {
+      this.ambience.playMilestone();
+      this.triggerCelebration();
+    }
     this.setHint(`${completed === "network" ? "Trade-network" : completed[0].toUpperCase() + completed.slice(1)} milestone complete. The civilization enters chapter ${this.goalTier}.`);
   }
 
@@ -4813,6 +4828,7 @@ export class Game {
     this.culturalInfluence.curiosity = Math.min(1, cur + 0.08);
     if (!this.batchUpdating) {
       this.ambience.playMilestone();
+      this.triggerCelebration();
       this.hud.showBanner(
         event.kind === "comet"
           ? `Year ${year}: A Great Comet arcs across the night sky`
@@ -4937,6 +4953,50 @@ export class Game {
     this.refreshHud();
   }
 
+  private initQualityPreset(): void {
+    let saved: string | null = null;
+    try { saved = window.localStorage.getItem(QUALITY_STORAGE_KEY); } catch { /* ignore */ }
+    this.applyQualityPreset(parseQuality(saved), false);
+  }
+
+  private applyQualityPreset(preset: GraphicsQuality, announce: boolean): void {
+    this.qualityPreset = preset;
+    const profile = QUALITY_PROFILES[preset];
+    this.renderScale = profile.pixelRatioCap;
+    this.renderer.shadowMap.enabled = profile.shadows;
+    this.sunLight.castShadow = profile.shadows;
+    this.bloom.enabled = profile.bloom;
+    this.resize();
+    const btn = document.querySelector<HTMLButtonElement>("#toggle-quality");
+    if (btn) btn.textContent = `Quality: ${profile.label}`;
+    try { window.localStorage.setItem(QUALITY_STORAGE_KEY, preset); } catch { /* ignore */ }
+    if (announce) this.setHint(`Graphics quality set to ${profile.label}.`);
+  }
+
+  private initWelcomeToast(): void {
+    const key = "tiny-civilization.welcomed.v1";
+    const toast = document.querySelector<HTMLElement>("#welcome-toast");
+    if (!toast) return;
+    let seen = false;
+    try { seen = window.localStorage.getItem(key) === "1"; } catch { /* ignore */ }
+    if (seen) return;
+    const dismiss = () => {
+      toast.classList.remove("is-open");
+      toast.setAttribute("aria-hidden", "true");
+      try { window.localStorage.setItem(key, "1"); } catch { /* ignore */ }
+    };
+    toast.classList.add("is-open");
+    toast.setAttribute("aria-hidden", "false");
+    document.querySelector<HTMLButtonElement>("#dismiss-welcome")?.addEventListener("click", dismiss, { once: true });
+    window.setTimeout(dismiss, 14_000);
+  }
+
+  private triggerCelebration(): void {
+    const home = this.settlementHome("player");
+    const origin = this.eraMonument ? this.monumentTarget : home ? this.tileTop(home) : this.controls.target;
+    this.celebrations.trigger(origin);
+  }
+
   private resize(): void {
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
@@ -4958,6 +5018,7 @@ export class Game {
   }
 
   private tuneQuality(dt: number): void {
+    if (!QUALITY_PROFILES[this.qualityPreset].autoTune) return;
     this.qualityTimer += dt;
     this.qualityFrames += 1;
     if (this.qualityTimer < 2) return;
@@ -5008,6 +5069,8 @@ export class Game {
     if (this.eraMonument && this.monumentGroup.visible) {
       updateEraMonument(this.eraMonument, time);
     }
+    this.celebrations.group.visible = this.tileGroup.visible;
+    this.celebrations.update(dt, time);
     this.ambience.update(time, this.weather, this.spacecraftMode);
     this.tickActiveDilemma(dt);
     this.tuneQuality(dt);

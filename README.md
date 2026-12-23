@@ -29,28 +29,52 @@ or your interventions.
 
 ## How to play
 
-1. **Choose a beginning.** **New world** offers four origins, four geographies
-   (continental, archipelago, shattered, or wild frontier), and a first aim:
-   prosper, endure a winter, or connect distant settlements. **Fine tune this
-   beginning** sets starting stores, technology, world temperament, visual
-   character, and pace. **Surprise me** picks for you, and an optional world
-   twist such as "a volatile, advanced frontier of strange ruins" adjusts the
-   setup.
-2. **Watch.** The council acts on its own. Drag to orbit, scroll to zoom, and
-   click to travel. The **Local**, **World**, **Universe**, and **Subatomic**
-   views change the scale, and the **Lens** menu follows the settlement, its
-   working lands, a citizen, a neighbor society, or the regional network. The
-   observer log records each significant decision, and its summary names what
-   is shaping the settlement now.
-3. **Propose a change.** Write what the council should prioritize, such as
-   `secure food, then favor trade`. Local rules turn the words into ordered
-   priorities: food, growth, wealth, culture, frontier, or balance. The same
-   box sets the pace (`speed 2x`, `pause`).
-4. **Skip ahead.** **+1 yr**, **+100 yr**, **+1000 yr**, and **Run … years**
-   simulate every person, building, and neighboring society in quarter-day
-   steps, with twelve simulation days per year. **Stop run** halts at a step
-   boundary, and the next run continues from there. Keep the page open;
-   rendering slows during long runs to leave time for the simulation.
+1. **Choose a beginning.** **New world** offers four curated presets
+   (*Temperate Archipelago*, *Volcanic Frontier*, *Frozen Fjord*, and *Lush
+   Atoll*), four origins, four geographies (continental, archipelago, shattered,
+   or wild frontier), a custom world seed, and a first aim: prosper, endure a
+   winter, or connect distant settlements. **Share** copies a shareable `#seed=...`
+   link for the current world.
+2. **Watch & inspect.** The council acts on its own. Drag to orbit, scroll to
+   zoom, use `WASD` or arrow keys to pan, and click any tile to travel and open
+   the **Tile Inspector**. The **Local**, **World**, **Universe**, and
+   **Subatomic** views (`1`–`4`) change the scale, and the **Lens** menu follows
+   the settlement, its working lands, a citizen, a neighbor society, or the
+   regional network.
+3. **Explore Trends, Society & Eras.** Press `T` (or click **Trends**) to open
+   the observer drawer:
+   - **Trends:** Generations bar and multi-series SVG sparklines for population,
+     economy, living land/ecology, and health/stability.
+   - **Society:** Era, climate regime, moon phase, celestial spectacles,
+     **Notable Citizens** (with evolving titles, life stories, and honored
+     ancestors—click any notable to follow them), cultural traits, institutions,
+     innovations, practices, and clickable neighboring societies.
+   - **Eras:** Tracks your evolving **3D Era Monument** (*Hearth Circle* →
+     *Starlight Tether*) with a **Visit** camera shortcut and epoch summaries.
+   - **Chronicle:** Filterable historical event log.
+4. **Propose a change & resolve dilemmas.** Click a quick priority chip or write
+   priorities such as `secure food, then favor trade`. Periodic **Council
+   Dilemma** cards let you enact a decree or let the AI council auto-resolve
+   when the countdown ends.
+5. **Skip ahead, save, or snap a postcard.** **+1 yr**, **+100 yr**, **+1000 yr**,
+   and **Run … years** simulate every person, building, and neighboring society
+   in quarter-day steps. **Save** and **Load** preserve or resume a complete
+   world state (map, residents, societies, chronicle, and engine checkpoint),
+   while **Postcard** (`P`) exports a framed PNG snapshot of your island.
+
+### Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `WASD` / Arrows | Pan the observer camera |
+| `Space` | Pause / resume simulation |
+| `T` | Toggle Trends, Society, Eras & Chronicle drawer |
+| `P` | Export a framed PNG Postcard snapshot |
+| `M` | Toggle procedural ocean & weather soundscape |
+| `H` | Toggle cinematic (HUD-free) mode |
+| `R` | Recenter observer on the home settlement |
+| `1`–`4` | Switch between Local, World, Universe, and Subatomic views |
+| `Esc` | Dismiss Tile Inspector or Trends drawer |
 
 Writing a jump such as `advance 1 million years` runs a statistical projection
 instead, with the settlement's inputs held fixed. Unlike the year controls, it
@@ -115,13 +139,16 @@ and demographic rules differ from older runs.
 | Path | Responsibility |
 | --- | --- |
 | `src/main.ts` | Browser entry point |
-| `src/civilization-app.ts` and `src/civilization.html` | App setup and interface |
-| `src/game.ts` | Visible world, people, councils, settlements, and browser lifecycle |
-| `src/population.ts` | Births, aging mortality, and food-shortage losses |
-| `src/directive.ts` and `src/openrouter.ts` | Local proposal rules and the optional AI interpreter |
-| `src/simulation/labor.ts` | Assigns available adults to actual workplaces |
-| `src/simulation/world-run.ts` | Cancellable advancement of the coupled world |
-| `src/simulation/` | Settlement ecology, culture, institutions, and research engine |
+| `src/civilization-app.ts` and `src/civilization.html` | App setup, presets, and interface |
+| `src/game.ts` | Visible 3D world, people, councils, settlements, and browser lifecycle |
+| `src/observer-panel.ts` | Trends SVG sparklines, Society/Notables, Era Recap, Chronicle, and Tile Inspector |
+| `src/era-monuments.ts` and `src/celebration.ts` | Evolving 3D era landmarks and celebratory sky-lanterns |
+| `src/dilemmas.ts`, `src/notables.ts`, `src/celestial.ts` | Historical dilemmas, notable citizens, lunar phases, aurora, and comets/eclipses |
+| `src/world-save.ts`, `src/presets.ts`, `src/postcard.ts` | Complete world save/load, curated presets/hash seeds, and PNG postcards |
+| `src/ambience.ts` and `src/quality.ts` | Opt-in Web Audio soundscape and High/Balanced/Eco graphics presets |
+| `src/population.ts` and `src/catastrophes.ts` | Births, aging mortality, hardship losses, and natural catastrophes |
+| `src/directive.ts` and `src/openrouter.ts` | Local proposal rules and the optional AI council interpreter |
+| `src/simulation/` | Headless settlement ecology, culture, institutions, labor, and research engine |
 | `docs/research/` | Design proposals, technical specs, and review notes |
 
 The [research document index](docs/research/README.md) separates proposals from

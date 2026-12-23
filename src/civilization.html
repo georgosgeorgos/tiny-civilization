@@ -14,6 +14,7 @@
           <button type="button" id="snapshot-postcard" class="new-world" title="Save a framed PNG postcard of your civilization (P)">Postcard</button>
           <button type="button" id="share-world" class="new-world" title="Copy a shareable link with this world's seed and preset">Share</button>
           <button type="button" id="toggle-sound" class="new-world" aria-pressed="false" title="Toggle ambient ocean & weather soundscape (M)">Sound</button>
+          <button type="button" id="toggle-quality" class="new-world" title="Cycle graphics quality (Balanced / High / Eco)">Quality: Balanced</button>
           <button type="button" id="toggle-cinematic" class="new-world" title="Hide interface for cinematic view (H)">Hide HUD</button>
         </div>
         <div class="stats">
@@ -34,6 +35,10 @@
         </div>
       </header>
       <button type="button" id="exit-cinematic" class="hud exit-cinematic" title="Restore HUD (H)">Show HUD (H)</button>
+      <div id="welcome-toast" class="hud welcome-toast" role="status" aria-hidden="true">
+        <span>Observe your society unfold · Click any tile to inspect · <b>T</b> Trends · <b>P</b> Postcard · <b>Space</b> Pause</span>
+        <button type="button" id="dismiss-welcome">Got it</button>
+      </div>
       <aside class="hud observer" aria-live="polite">
         <div class="observer-title">Civilization observer</div>
         <div class="system-reading"><strong id="system-outlook">Reading the settlement…</strong><span id="system-cause">Conditions are still forming.</span></div>
