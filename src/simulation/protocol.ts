@@ -8,6 +8,7 @@ export type SimulationRequest =
   | { type: "advance"; storeChange: Stores; inputs: SimulationInputs }
   | { type: "advance-years"; storeChange: Stores; inputs: SimulationInputs; years: number }
   | { type: "add-practice"; practice: GenerativePractice }
+  | { type: "add-knowledge"; delta: number }
   | { type: "advance-regions"; seed: number; regions: RegionalAdvanceRequest[] }
   | { type: "retire-region"; id: string };
 

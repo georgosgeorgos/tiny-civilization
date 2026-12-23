@@ -146,17 +146,20 @@ export class ObserverPanel {
   private onFocusMonument?: () => void;
   private onFocusCitizen?: (personId: string) => void;
   private onDownloadSaga?: (data: ObserverPanelData) => void;
+  private onOpen?: () => void;
 
   constructor(callbacks?: {
     onFocusSociety?: (societyId: string) => void;
     onFocusMonument?: () => void;
     onFocusCitizen?: (personId: string) => void;
     onDownloadSaga?: (data: ObserverPanelData) => void;
+    onOpen?: () => void;
   }) {
     this.onFocusSociety = callbacks?.onFocusSociety;
     this.onFocusMonument = callbacks?.onFocusMonument;
     this.onFocusCitizen = callbacks?.onFocusCitizen;
     this.onDownloadSaga = callbacks?.onDownloadSaga;
+    this.onOpen = callbacks?.onOpen;
     this.toggleBtn?.addEventListener("click", () => this.toggle());
     document.querySelector<HTMLButtonElement>("#close-trends")?.addEventListener("click", () => this.setOpen(false));
     document.querySelector<HTMLButtonElement>("#close-inspector")?.addEventListener("click", () => this.hideInspection());
@@ -223,7 +226,10 @@ export class ObserverPanel {
     this.drawer?.setAttribute("aria-hidden", String(!open));
     this.toggleBtn?.classList.toggle("active", open);
     this.toggleBtn?.setAttribute("aria-expanded", String(open));
-    if (open) this.render();
+    if (open) {
+      this.onOpen?.();
+      this.render();
+    }
   }
 
   update(data: ObserverPanelData): void {

@@ -164,4 +164,22 @@ test("WorldSaveFile serializes, parses, and rejects invalid payloads", () => {
   assert.throws(() => parseWorldSave("{bad json"), /valid JSON/);
   assert.throws(() => parseWorldSave(JSON.stringify({ schema: "wrong" })), /Unsupported save/);
   assert.throws(() => parseWorldSave(JSON.stringify({ ...save, engineCheckpoint: { ...engine.snapshot } })), /portable simulation checkpoint/);
+  assert.throws(() => parseWorldSave(JSON.stringify({ ...save, camera: { target: [0, 0], position: [1, 2, 3] } })), /invalid camera/);
+});
+
+test("SimulationClient.addKnowledge persists across subsequent engine ticks", () => {
+  const client = new SimulationClient(12, { food: 25, wood: 15, gold: 40 }, 10);
+  client.addKnowledge(18);
+  assert.equal(client.snapshot.knowledge, 28);
+  const next = client.advance({
+    deltaDays: 2,
+    population: 6,
+    housing: 8,
+    annualProduction: { food: 18, wood: 6, gold: 5 },
+    buildings: { ...emptyCounts(), hut: 4, farm: 2 },
+    moodPressure: 0.1,
+    infrastructure: { roads: 1, ports: 0, tradeRoutes: 0 },
+    disruption: "none",
+  });
+  assert.ok(next && next.knowledge >= 28, "authoritative knowledge bonus must survive engine ticks");
 });

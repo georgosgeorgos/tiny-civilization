@@ -82,6 +82,16 @@ export class SimulationClient {
     }
   }
 
+  addKnowledge(delta: number): void {
+    if (!Number.isFinite(delta) || delta === 0) return;
+    if (this.worker) this.post({ type: "add-knowledge", delta });
+    else {
+      this.fallback.addKnowledge(delta);
+      this.current = this.fallback.checkpoint;
+      this.pending = null;
+    }
+  }
+
   loadCheckpoint(snapshot: SimulationSnapshot): Readonly<SimulationSnapshot> {
     this.fallback.loadCheckpoint(snapshot);
     this.current = this.fallback.checkpoint;
@@ -239,6 +249,8 @@ export class SimulationClient {
         else this.fallback.advanceYears(request.inputs, request.years);
       } else if (request.type === "add-practice") {
         this.fallback.addPractice(request.practice);
+      } else if (request.type === "add-knowledge") {
+        this.fallback.addKnowledge(request.delta);
       } else if (request.type === "load-checkpoint") {
         this.fallback.loadCheckpoint(request.snapshot);
       } else if (request.type === "advance-regions") {

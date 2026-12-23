@@ -26,6 +26,8 @@ self.onmessage = (event: MessageEvent<SimulationRequest>) => {
     engine.advanceYears(message.inputs, message.years);
   } else if (message.type === "add-practice" && engine) {
     engine.addPractice(message.practice);
+  } else if (message.type === "add-knowledge" && engine) {
+    engine.addKnowledge(message.delta);
   } else if (message.type === "advance-regions") {
     const snapshots = message.regions.map((region) => {
       let regional = regions.get(region.id);

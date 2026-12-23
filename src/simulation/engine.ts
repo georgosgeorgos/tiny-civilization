@@ -91,6 +91,11 @@ export class SimulationEngine {
     this.state.culture.practices.push(structuredClone(practice));
   }
 
+  addKnowledge(delta: number): void {
+    if (!Number.isFinite(delta) || delta === 0) return;
+    this.state.knowledge = Math.max(0, Math.min(1_000_000_000, this.state.knowledge + delta));
+  }
+
   loadCheckpoint(snapshot: SimulationSnapshot): void {
     if (!snapshot.continuation) throw new Error("Cannot continue a lightweight simulation snapshot; use a portable checkpoint.");
     this.state = structuredClone(snapshot);

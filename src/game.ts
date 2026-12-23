@@ -340,6 +340,7 @@ export class Game {
         });
         this.setHint(`Downloaded Saga booklet for Year ${panelData.year} (Seed #${this.manifest.config.seed}).`);
       },
+      onOpen: () => this.refreshHud(),
     });
     this.gameRandom = new SeededRandom(config.seed ^ 0x47414d45);
     this.spacecraftMode = config.origin === "spacecraft";
@@ -1098,7 +1099,15 @@ export class Game {
     this.ensureWorld();
 
     for (const saved of save.people) {
-      const tile = this.tiles.get(hexKey(saved.q, saved.r)) ?? this.settlementHome(saved.tribe ? saved.islandId : "player");
+      let tile = this.tiles.get(hexKey(saved.q, saved.r));
+      if (!tile && !this.spacecraftMode) {
+        const sample = this.worldState.sample(saved.q, saved.r);
+        if (sample) {
+          this.stampTile(saved.q, saved.r, sample);
+          tile = this.tiles.get(hexKey(saved.q, saved.r));
+        }
+      }
+      tile = tile ?? this.settlementHome(saved.tribe ? saved.islandId : "player");
       if (!tile) continue;
       this.spawnOne(tile, saved.role, 0, saved.tribe, false);
       const created = this.people[this.people.length - 1];
@@ -1134,6 +1143,9 @@ export class Game {
       this.seenDilemmas.clear();
       for (const id of save.dilemmas.seenIds) this.seenDilemmas.add(id);
       this.nextDilemmaYear = save.dilemmas.nextYear;
+    } else {
+      this.seenDilemmas.clear();
+      this.nextDilemmaYear = yearFromDays(this.simDays) + 8;
     }
     this.monumentEra = null;
     this.syncEraMonument(this.simulation.snapshot.era, false);
@@ -1198,6 +1210,7 @@ export class Game {
     this.canvas.addEventListener("pointerleave", () => { this.pointerDown = null; });
     window.addEventListener("keydown", (event) => {
       if (this.isTyping() || document.querySelector("dialog[open]")) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
       const key = event.key;
       if (key.startsWith("Arrow") || key === "w" || key === "a" || key === "s" || key === "d" || key === "W" || key === "A" || key === "S" || key === "D") {
         this.navigationKeys.add(key.toLowerCase());
@@ -1206,6 +1219,7 @@ export class Game {
         event.preventDefault();
         return;
       }
+      if (event.repeat) return;
       if (event.code === "Space") {
         event.preventDefault();
         if (this.speed > 0) {
@@ -4703,36 +4717,47 @@ export class Game {
       scenario: this.spacecraftMode ? "spacecraft" : "planet",
       flowBreakdown: simulation.flowBreakdown,
     });
-    this.observerPanel.update({
-      year: yearFromDays(this.simDays),
-      season: this.season,
-      origin: this.origin,
-      snapshot: simulation,
-      demographics: computeDemographics(this.citizens()),
-      housing: snap.housing,
-      neighbors: buildNeighborSummaries(
-        this.societies.values(),
-        (id) => this.regionPeople(id).length,
-        (id) => this.tradeRoutes.has(id),
-      ),
-      checkpoints: this.chronicle.getCheckpoints(),
-      events: this.chronicle.getEvents(),
-      spacecraftMode: this.spacecraftMode,
-      notables: this.notables.getLiving(),
-      ancestors: this.notables.getAncestors(),
-      moonPhase: moonPhaseFromDays(this.simDays).name,
-      celestialEvent: this.celestialEvent?.name ?? null,
-    });
+    // Only clone chronicle checkpoints & events when the Trends/Society drawer is open
+    // to avoid deep-cloning hundreds of snapshots on every HUD refresh.
+    if (this.observerPanel.isOpen()) {
+      this.observerPanel.update({
+        year: yearFromDays(this.simDays),
+        season: this.season,
+        origin: this.origin,
+        snapshot: simulation,
+        demographics: computeDemographics(this.citizens()),
+        housing: snap.housing,
+        neighbors: buildNeighborSummaries(
+          this.societies.values(),
+          (id) => this.regionPeople(id).length,
+          (id) => this.tradeRoutes.has(id),
+        ),
+        checkpoints: this.chronicle.getCheckpoints(),
+        events: this.chronicle.getEvents(),
+        spacecraftMode: this.spacecraftMode,
+        notables: this.notables.getLiving(),
+        ancestors: this.notables.getAncestors(),
+        moonPhase: moonPhaseFromDays(this.simDays).name,
+        celestialEvent: this.celestialEvent?.name ?? null,
+      });
+    }
     if (this.citizens().length > 0 && this.food < 1) this.setHint("The village is hungry. Auto will try a farm or fishery.");
   }
 
   private renderActivityLog(): void {
     const feed = document.querySelector("#activity-feed");
-    if (feed) {
-      feed.innerHTML = this.activityLog
-        .map((entry) => `<li class="feed-${entry.kind}"><span class="feed-time">Y${entry.year}</span> ${entry.message}</li>`)
-        .join("");
-    }
+    if (!feed) return;
+    feed.replaceChildren(
+      ...this.activityLog.map((entry) => {
+        const li = document.createElement("li");
+        li.className = `feed-${entry.kind}`;
+        const time = document.createElement("span");
+        time.className = "feed-time";
+        time.textContent = `Y${entry.year}`;
+        li.append(time, document.createTextNode(` ${entry.message}`));
+        return li;
+      }),
+    );
   }
 
   private setHint(text: string): void {
@@ -4875,7 +4900,9 @@ export class Game {
     if (!event) return;
     this.celestialEvent = event;
     this.lastCelestialEventDay = this.simDays;
-    this.technology += event.kind === "comet" ? 12 : 8;
+    const knowledgeBonus = event.kind === "comet" ? 12 : 8;
+    this.technology += knowledgeBonus;
+    this.simulation.addKnowledge(knowledgeBonus);
     const cur = this.culturalInfluence.curiosity ?? 0.5;
     this.culturalInfluence.curiosity = Math.min(1, cur + 0.08);
     if (!this.batchUpdating) {
@@ -4988,7 +5015,10 @@ export class Game {
     if (eff.wood) this.wood = Math.max(0, this.wood + eff.wood);
     if (eff.gold) this.gold = Math.max(0, this.gold + eff.gold);
     if (eff.mood) this.mood = Math.max(0, Math.min(100, this.mood + eff.mood));
-    if (eff.knowledge) this.technology += eff.knowledge;
+    if (eff.knowledge) {
+      this.technology += eff.knowledge;
+      this.simulation.addKnowledge(eff.knowledge);
+    }
     if (eff.traits) {
       for (const [k, delta] of Object.entries(eff.traits) as [keyof CultureTraits, number][]) {
         const current = this.culturalInfluence[k] ?? 0.5;

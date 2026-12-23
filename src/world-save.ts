@@ -99,5 +99,23 @@ export function parseWorldSave(raw: string): WorldSaveFile {
   if (!record.worldState || !Array.isArray(record.people) || !Array.isArray(record.societies)) {
     throw new Error("Save file is missing world, population, or society records.");
   }
+  const cam = record.camera as { target?: unknown; position?: unknown } | undefined;
+  const isVec3 = (v: unknown): v is [number, number, number] =>
+    Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === "number" && Number.isFinite(n));
+  if (!cam || !isVec3(cam.target) || !isVec3(cam.position)) {
+    throw new Error("Save file has invalid camera coordinates.");
+  }
+  if (record.notables !== undefined) {
+    const n = record.notables as { living?: unknown; ancestors?: unknown };
+    if (!n || !Array.isArray(n.living) || !Array.isArray(n.ancestors)) {
+      throw new Error("Save file has malformed notables data.");
+    }
+  }
+  if (record.dilemmas !== undefined) {
+    const d = record.dilemmas as { seenIds?: unknown; nextYear?: unknown };
+    if (!d || !Array.isArray(d.seenIds) || typeof d.nextYear !== "number" || !Number.isFinite(d.nextYear)) {
+      throw new Error("Save file has malformed dilemma data.");
+    }
+  }
   return record as unknown as WorldSaveFile;
 }
