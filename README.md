@@ -72,6 +72,7 @@ or your interventions.
 | `P` | Export a framed PNG Postcard snapshot |
 | `M` | Toggle procedural ocean & weather soundscape |
 | `H` | Toggle cinematic (HUD-free) mode |
+| `G` | Toggle gentle Cinematic Auto-Tour camera |
 | `R` | Recenter observer on the home settlement |
 | `1`–`4` | Switch between Local, World, Universe, and Subatomic views |
 | `Esc` | Dismiss Tile Inspector or Trends drawer |

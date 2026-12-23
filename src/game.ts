@@ -72,6 +72,8 @@ import { NotableRegistry } from "./notables";
 import { advanceCelestialEvent, moonPhaseFromDays, rollCelestialEvent, type CelestialEventState } from "./celestial";
 import { CelebrationSystem } from "./celebration";
 import { nextQuality, parseQuality, QUALITY_PROFILES, QUALITY_STORAGE_KEY, type GraphicsQuality } from "./quality";
+import { animateTradeBoat, makeTradeBoat } from "./trade-ships";
+import { AutoTourController, type TourStop } from "./tour";
 import { exchangeRegions, type NetworkConnection, type NetworkRegion } from "./simulation/network.ts";
 import { forkCulture, shouldSocietyCollapse, shouldSocietyFragment } from "./simulation/lineage.ts";
 import { generatePersonName } from "./simulation/culture.ts";
@@ -229,6 +231,7 @@ export class Game {
   private readonly animals: Critter[] = [];
   private readonly life = new LivingWorld();
   private readonly celebrations = new CelebrationSystem();
+  private readonly tour = new AutoTourController(9.5);
   private running = true;
   private hudTimer = 0;
   private qualityPreset: GraphicsQuality = "balanced";
@@ -912,6 +915,9 @@ export class Game {
     document.querySelector<HTMLButtonElement>("#toggle-quality")?.addEventListener("click", () => {
       this.applyQualityPreset(nextQuality(this.qualityPreset), true);
     });
+    document.querySelector<HTMLButtonElement>("#toggle-tour")?.addEventListener("click", () => {
+      this.toggleAutoTour();
+    });
     document.querySelector<HTMLButtonElement>("#close-inspector")?.addEventListener("click", () => {
       this.selectionRing.visible = false;
     });
@@ -1100,7 +1106,11 @@ export class Game {
     this.canvas.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
       this.pointerDown = { x: event.clientX, y: event.clientY };
+      this.cancelAutoTour();
     });
+    this.canvas.addEventListener("wheel", () => {
+      this.cancelAutoTour();
+    }, { passive: true });
     this.canvas.addEventListener("pointerup", (event) => {
       const down = this.pointerDown;
       this.pointerDown = null;
@@ -1115,6 +1125,7 @@ export class Game {
       if (key.startsWith("Arrow") || key === "w" || key === "a" || key === "s" || key === "d" || key === "W" || key === "A" || key === "S" || key === "D") {
         this.navigationKeys.add(key.toLowerCase());
         this.observerMove = null;
+        this.cancelAutoTour();
         event.preventDefault();
         return;
       }
@@ -1142,6 +1153,8 @@ export class Game {
         this.recenterObserver();
       } else if (key === "p" || key === "P") {
         this.capturePostcard();
+      } else if (key === "g" || key === "G") {
+        this.toggleAutoTour();
       } else if (key === "1") {
         this.setZoom(70);
       } else if (key === "2") {
@@ -2128,61 +2141,10 @@ export class Game {
     const home = this.findPort("player");
     const destination = this.findPort("tribe", society.islandId);
     if (!home || !destination) return;
-    const boat = this.makeTradeBoat();
+    const boat = makeTradeBoat((lantern) => this.nightLights.push(lantern));
     boat.position.copy(this.tileTop(home));
     this.tradeGroup.add(boat);
     this.tradeRoutes.set(society.islandId, { societyId: society.islandId, boat, progress: 0, direction: 1, delivered: false });
-  }
-
-  private makeTradeBoat(): THREE.Group {
-    const boat = new THREE.Group();
-    const hullMaterial = new THREE.MeshStandardMaterial({ color: 0x6f4631, roughness: 0.82, flatShading: true });
-    const trimMaterial = new THREE.MeshStandardMaterial({ color: 0x9b6b43, roughness: 0.78, flatShading: true });
-    const sailMaterial = new THREE.MeshStandardMaterial({ color: 0xf6e6c2, roughness: 0.76, flatShading: true, side: THREE.DoubleSide });
-    const cargoMaterial = new THREE.MeshStandardMaterial({ color: 0xbe8646, roughness: 0.9, flatShading: true });
-    const lanternMaterial = new THREE.MeshStandardMaterial({ color: 0xffebb0, emissive: 0xffa838, emissiveIntensity: 0.35, roughness: 0.3 });
-    const wakeMaterial = new THREE.MeshBasicMaterial({ color: 0xdaf4f7, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide });
-
-    // Orient ship along +Z (bow forward) so boat.rotation.y points cleanly toward destination.
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.66), hullMaterial);
-    hull.position.y = 0.05;
-    const prow = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.28, 4), hullMaterial);
-    prow.rotation.x = Math.PI / 2;
-    prow.rotation.z = Math.PI / 4;
-    prow.position.set(0, 0.07, 0.43);
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.2), trimMaterial);
-    cabin.position.set(0, 0.15, -0.2);
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.026, 0.56, 6), hullMaterial);
-    mast.position.set(0, 0.34, 0.05);
-    const sail = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.32), sailMaterial);
-    sail.position.set(0, 0.4, 0.08);
-    const pennant = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.16, 3), new THREE.MeshStandardMaterial({ color: 0x58c9a8, roughness: 0.7 }));
-    pennant.rotation.x = -Math.PI / 2;
-    pennant.position.set(0, 0.63, -0.02);
-    const cargo = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.14), cargoMaterial);
-    cargo.position.set(0, 0.16, 0.22);
-    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), lanternMaterial);
-    lantern.position.set(0, 0.21, 0.48);
-    this.nightLights.push(lantern);
-
-    // Trailing white-water V-wake behind the stern (-Z).
-    const wakeGroup = new THREE.Group();
-    const wakeGeo = new THREE.PlaneGeometry(0.1, 0.95);
-    const wakeLeft = new THREE.Mesh(wakeGeo, wakeMaterial);
-    wakeLeft.rotation.x = -Math.PI / 2;
-    wakeLeft.rotation.z = -0.26;
-    wakeLeft.position.set(-0.18, 0.015, -0.78);
-    const wakeRight = new THREE.Mesh(wakeGeo, wakeMaterial);
-    wakeRight.rotation.x = -Math.PI / 2;
-    wakeRight.rotation.z = 0.26;
-    wakeRight.position.set(0.18, 0.015, -0.78);
-    wakeGroup.add(wakeLeft, wakeRight);
-
-    boat.add(hull, prow, cabin, mast, sail, pennant, cargo, lantern, wakeGroup);
-    boat.userData.cargo = cargo;
-    boat.userData.wake = wakeGroup;
-    boat.castShadow = true;
-    return boat;
   }
 
   private updateTradeRoutes(simDt: number, time: number): void {
@@ -2219,21 +2181,7 @@ export class Game {
         route.delivered = false;
       }
       if (this.batchUpdating) continue;
-      const from = this.tileTop(home);
-      const to = this.tileTop(destination);
-      const position = from.lerp(to, route.progress);
-      position.y = Math.max(0.12, position.y - 0.26) + Math.sin(time * 3.2 + route.progress * 8) * 0.025;
-      route.boat.position.copy(position);
-      route.boat.rotation.y = Math.atan2(to.x - from.x, to.z - from.z) + (route.direction < 0 ? Math.PI : 0);
-      route.boat.rotation.z = Math.sin(time * 2.4 + route.progress * 10) * (this.weather === "storm" ? 0.16 : 0.055);
-      route.boat.rotation.x = Math.cos(time * 1.9 + route.progress * 8) * 0.035;
-      const wake = route.boat.userData.wake as THREE.Group | undefined;
-      if (wake) {
-        const stretch = 0.85 + Math.sin(time * 4 + route.progress * 14) * 0.18;
-        wake.scale.set(1, 1, stretch);
-      }
-      const cargo = route.boat.userData.cargo as THREE.Mesh | undefined;
-      if (cargo) cargo.rotation.y = time * 1.8;
+      animateTradeBoat(route.boat, this.tileTop(home), this.tileTop(destination), route.progress, route.direction, time, this.weather === "storm");
     }
   }
 
@@ -4997,6 +4945,81 @@ export class Game {
     this.celebrations.trigger(origin);
   }
 
+  private toggleAutoTour(): void {
+    const active = this.tour.toggle();
+    this.syncTourButton(active);
+    if (active) {
+      if (this.observatoryView !== "world") this.setObservatoryView("world");
+      this.setHint("Cinematic Auto-Tour active. Drag, scroll, or press G to take back control.");
+    } else {
+      this.setHint("Auto-Tour paused.");
+    }
+  }
+
+  private cancelAutoTour(): void {
+    if (this.tour.stop()) {
+      this.syncTourButton(false);
+    }
+  }
+
+  private syncTourButton(active: boolean): void {
+    const btn = document.querySelector<HTMLButtonElement>("#toggle-tour");
+    if (!btn) return;
+    btn.classList.toggle("active", active);
+    btn.textContent = active ? "Tour: On" : "Tour";
+    btn.setAttribute("aria-pressed", String(active));
+  }
+
+  private collectTourStops(): TourStop[] {
+    const stops: TourStop[] = [];
+    const home = this.settlementHome("player");
+    if (home) {
+      const p = this.tileTop(home);
+      stops.push({ kind: "settlement", label: "Home Settlement", distance: 44, x: p.x, y: p.y, z: p.z });
+    }
+    if (this.eraMonument && this.monumentEra) {
+      const info = ERA_MONUMENT_TITLES[this.monumentEra];
+      stops.push({ kind: "monument", label: `${info.name} (${this.monumentEra})`, distance: 26, x: this.monumentTarget.x, y: this.monumentTarget.y, z: this.monumentTarget.z });
+    }
+    const livingNotable = this.notables.getLiving()[0];
+    if (livingNotable) {
+      const person = this.people.find((p) => p.id === livingNotable.id);
+      if (person) {
+        const pos = person.mesh.position;
+        stops.push({ kind: "notable", label: `${livingNotable.name}, ${livingNotable.title}`, distance: 22, x: pos.x, y: pos.y, z: pos.z });
+      }
+    }
+    for (const route of this.tradeRoutes.values()) {
+      if (!route.boat.visible) continue;
+      const pos = route.boat.position;
+      stops.push({ kind: "ship", label: "Active Trade Ship", distance: 24, x: pos.x, y: pos.y, z: pos.z });
+      break;
+    }
+    for (const society of this.societies.values()) {
+      const sHome = this.settlementHome(society.islandId);
+      if (!sHome) continue;
+      const p = this.tileTop(sHome);
+      stops.push({ kind: "neighbor", label: society.name, distance: 40, x: p.x, y: p.y, z: p.z });
+      break;
+    }
+    return stops;
+  }
+
+  private tickAutoTour(dt: number): void {
+    if (!this.tour.isActive() || this.observatoryView !== "world") return;
+    // Gentle slow orbital drift around the current focus between stop glides.
+    if (!this.observerMove) {
+      const offset = this.camera.position.clone().sub(this.controls.target);
+      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), dt * 0.09);
+      this.camera.position.copy(this.controls.target).add(offset);
+    }
+    const next = this.tour.tick(dt, this.collectTourStops());
+    if (next) {
+      this.frameObserver(new THREE.Vector3(next.x, next.y, next.z), next.distance);
+      this.setHint(`Auto-Tour · ${next.label}`);
+    }
+  }
+
   private resize(): void {
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
@@ -5053,6 +5076,7 @@ export class Game {
 
     this.advanceObserverMove(dt);
     this.moveObserverWithArrows(dt);
+    this.tickAutoTour(dt);
     this.controls.update();
     this.followWorld();
     this.updateScaleOfWorld(time);
