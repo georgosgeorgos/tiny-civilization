@@ -101,8 +101,24 @@ export class StratigraphicArchive {
   }
 
   loadState(saved?: readonly EraStratum[]): void {
-    this.layers = Array.isArray(saved)
-      ? saved.slice(-this.maxLayers).map((l) => ({ ...l }))
-      : [];
+    if (!Array.isArray(saved)) {
+      this.layers = [];
+      return;
+    }
+    const clean: EraStratum[] = [];
+    for (const item of saved) {
+      if (!item || typeof item !== "object") continue;
+      if (
+        typeof item.id !== "string" ||
+        typeof item.title !== "string" ||
+        typeof item.era !== "string" ||
+        typeof item.relic !== "string" ||
+        typeof item.legend !== "string" ||
+        typeof item.depth !== "number" || !Number.isFinite(item.depth) ||
+        typeof item.year !== "number" || !Number.isFinite(item.year)
+      ) continue;
+      clean.push({ ...item, depth: Math.max(1, Math.floor(item.depth)), year: Math.max(1, Math.floor(item.year)) });
+    }
+    this.layers = clean.slice(-this.maxLayers);
   }
 }

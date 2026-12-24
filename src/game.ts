@@ -76,6 +76,7 @@ import { advanceCelestialEvent, moonPhaseFromDays, rollCelestialEvent, type Cele
 import { CelebrationSystem } from "./celebration";
 import { nextQuality, parseQuality, QUALITY_PROFILES, QUALITY_STORAGE_KEY, type GraphicsQuality } from "./quality";
 import { ECOLOGY_LENS_HINTS, ECOLOGY_LENS_LABELS, ecologyLensColorHex, nextEcologyLens, tileEcologyMetric, type EcologyLensMode } from "./ecology-lens";
+import { computeAtmosphereState, type AtmosphereState } from "./atmosphere-state";
 import { animateTradeBoat, makeTradeBoat } from "./trade-ships";
 import { AutoTourController, type TourStop } from "./tour";
 import { computeEraProgress, stepSimulationSpeed } from "./era-progress";
@@ -246,6 +247,13 @@ export class Game {
   private hudTimer = 0;
   private qualityPreset: GraphicsQuality = "balanced";
   private ecologyLens: EcologyLensMode = "normal";
+  private atmosphereState: AtmosphereState = computeAtmosphereState({
+    legitimacy: 0.65,
+    drought: 0,
+    disease: 0.05,
+    majorityBloc: "commons",
+    pandemicActive: false,
+  });
   private renderScale = 1.5;
   private qualityTimer = 0;
   private qualityFrames = 0;
@@ -3793,8 +3801,10 @@ export class Game {
       this.hud.showBanner(`New Era: ${era} — ${info.name} rises`, "triumph");
       this.setHint(`The civilization enters the ${era} era. ${info.name} now stands at the settlement heart.`);
     }
-    const monumentInfo = ERA_MONUMENT_TITLES[era];
-    this.recordStratum("era", monumentInfo.name, `${monumentInfo.name} foundation stone`);
+    if (announce || this.strata.getLayers().length === 0) {
+      const monumentInfo = ERA_MONUMENT_TITLES[era];
+      this.recordStratum("era", monumentInfo.name, `${monumentInfo.name} foundation stone`);
+    }
   }
 
   private recordStratum(kind: StratumKind, label: string, relic?: string): void {
@@ -4623,6 +4633,9 @@ export class Game {
     if (this.visualSeason === "Winter") sunColor.lerp(new THREE.Color(0xdcecff), 0.22);
     else if (this.visualSeason === "Autumn") sunColor.lerp(new THREE.Color(0xffd29a), 0.2);
     if (goldenHour > 0) sunColor.lerp(new THREE.Color(0xff9452), goldenHour * 0.55);
+    if (this.atmosphereState.sunWarmthShift !== 0) {
+      sunColor.offsetHSL(0, this.atmosphereState.sunWarmthShift * 0.5, this.atmosphereState.sunWarmthShift * 0.35);
+    }
     this.sunLight.color.copy(sunColor);
     (this.sunDisc.material as THREE.MeshBasicMaterial).color.set(day > 0.2 ? 0xffe6b0 : 0xff7b42);
     this.sunDisc.visible = dir.y > -0.05;
@@ -4636,6 +4649,9 @@ export class Game {
     if (this.visualSeason === "Winter" && day > 0.25) fog.lerp(new THREE.Color(0xc8dce8), 0.24);
     if (this.event === "ash") fog.lerp(new THREE.Color(0x6a6058), 0.35);
     if (this.event === "drought") fog.lerp(new THREE.Color(0xc4b07a), 0.2);
+    if (day > 0.2 && this.atmosphereState.fogTintStrength > 0) {
+      fog.lerp(new THREE.Color(this.atmosphereState.fogTintHex), this.atmosphereState.fogTintStrength);
+    }
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.scene.fog.color.copy(fog);
       this.scene.fog.density = this.weather === "storm" ? 0.0024 : this.weather === "rain" ? 0.0017 : this.weather === "overcast" ? 0.00135 : 0.00115;
@@ -4892,6 +4908,14 @@ export class Game {
     if (this.observerPanel.isOpen()) {
       this.observerPanel.update(this.buildObserverPanelData(simulation, snap.housing));
     }
+    const blocs = computeCouncilBlocs(this.notables.getLiving(), simulation.institutions);
+    this.atmosphereState = computeAtmosphereState({
+      legitimacy: simulation.institutions.legitimacy,
+      drought: simulation.climate.drought,
+      disease: simulation.ecology.disease,
+      majorityBloc: blocs[0]?.id ?? "commons",
+      pandemicActive: Boolean(simulation.pandemic && !simulation.pandemic.resolved),
+    });
     if (this.ecologyLens !== "normal") this.applyEcologyLens();
     if (this.citizens().length > 0 && this.food < 1) this.setHint("The village is hungry. Auto will try a farm or fishery.");
   }
@@ -5530,7 +5554,10 @@ export class Game {
     }
     this.monumentGroup.visible = this.tileGroup.visible;
     if (this.eraMonument && this.monumentGroup.visible) {
-      updateEraMonument(this.eraMonument, time);
+      updateEraMonument(this.eraMonument, time, {
+        hex: this.atmosphereState.monumentAuraHex,
+        intensity: this.atmosphereState.monumentGlowIntensity,
+      });
     }
     const nowMs = performance.now();
     for (const person of this.people) {

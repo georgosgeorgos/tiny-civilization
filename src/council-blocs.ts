@@ -38,9 +38,11 @@ export function computeCouncilBlocs(
   institutions: InstitutionState,
 ): CouncilBlocSummary[] {
   const forms = new Set(institutions.forms);
+  const legitimacy = Number.isFinite(institutions.legitimacy) ? Math.max(0, Math.min(1, institutions.legitimacy)) : 0.5;
+  const inequality = Number.isFinite(institutions.inequality) ? Math.max(0, Math.min(1, institutions.inequality)) : 0.25;
   const weights: Record<CouncilBlocId, number> = {
-    commons: 1 + (forms.has("commons") ? 1.4 : 0) + (forms.has("council") ? 0.9 : 0) + institutions.legitimacy * 0.6,
-    guild: 1 + (forms.has("guild") ? 1.5 : 0) + (forms.has("archive") ? 0.6 : 0) + (forms.has("faction") ? 0.8 : 0) + institutions.inequality * 1.1,
+    commons: 1 + (forms.has("commons") ? 1.4 : 0) + (forms.has("council") ? 0.9 : 0) + legitimacy * 0.6,
+    guild: 1 + (forms.has("guild") ? 1.5 : 0) + (forms.has("archive") ? 0.6 : 0) + (forms.has("faction") ? 0.8 : 0) + inequality * 1.1,
     stewards: 1 + (forms.has("sanctuary") ? 1.2 : 0) + (forms.has("elders") ? 1.0 : 0) + (forms.has("maintenance") ? 1.0 : 0) + (forms.has("watch") ? 0.5 : 0),
   };
 

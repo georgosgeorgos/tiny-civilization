@@ -710,7 +710,7 @@ export class ObserverPanel {
               <div class="stratum-legend">${esc(s.legend)}</div>
             </div>
           `)
-          .join("")
+          .join("") + (strataLayers.length > 8 ? `<div class="muted-note">+${strataLayers.length - 8} deeper buried layers in chronicle archive</div>` : "")
       : `<div class="muted-note">Buried strata accumulate as eras rise, decrees are carved, and crises pass.</div>`;
 
     const shareCaption = data.seed !== undefined

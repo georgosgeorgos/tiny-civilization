@@ -176,14 +176,22 @@ export function makeEraMonument(era: EvolutionEra): THREE.Group {
   return root;
 }
 
-export function updateEraMonument(monument: THREE.Group, time: number): void {
+export function updateEraMonument(
+  monument: THREE.Group,
+  time: number,
+  aura?: { hex: number; intensity: number },
+): void {
   monument.traverse((child) => {
     if (child.userData.spinSlow) child.rotation.y = time * 0.45;
     if (child.userData.spinFast) child.rotation.z = time * 1.1;
     if (child.userData.pulseBeacon && child instanceof THREE.Mesh) {
       const mat = child.material as THREE.MeshStandardMaterial;
       if (mat.emissiveIntensity !== undefined) {
-        mat.emissiveIntensity = 1.15 + Math.sin(time * 2.8) * 0.35;
+        const baseIntensity = aura ? aura.intensity : 1.15;
+        mat.emissiveIntensity = baseIntensity + Math.sin(time * 2.8) * 0.28;
+      }
+      if (aura && mat.emissive) {
+        mat.emissive.setHex(aura.hex);
       }
     }
   });

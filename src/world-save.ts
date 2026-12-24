@@ -121,5 +121,10 @@ export function parseWorldSave(raw: string): WorldSaveFile {
       throw new Error("Save file has malformed dilemma data.");
     }
   }
+  if (record.strata !== undefined) {
+    if (!Array.isArray(record.strata)) {
+      throw new Error("Save file has malformed stratigraphic data.");
+    }
+  }
   return record as unknown as WorldSaveFile;
 }
