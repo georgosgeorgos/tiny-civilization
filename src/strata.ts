@@ -105,20 +105,35 @@ export class StratigraphicArchive {
       this.layers = [];
       return;
     }
+    const validKinds = new Set<StratumKind>(["era", "catastrophe", "dilemma"]);
+    const seen = new Set<string>();
     const clean: EraStratum[] = [];
     for (const item of saved) {
       if (!item || typeof item !== "object") continue;
       if (
-        typeof item.id !== "string" ||
-        typeof item.title !== "string" ||
-        typeof item.era !== "string" ||
+        typeof item.id !== "string" || !item.id.trim() || seen.has(item.id) ||
+        !validKinds.has(item.kind) ||
+        typeof item.title !== "string" || !item.title.trim() ||
+        typeof item.era !== "string" || !item.era.trim() ||
         typeof item.relic !== "string" ||
         typeof item.legend !== "string" ||
         typeof item.depth !== "number" || !Number.isFinite(item.depth) ||
         typeof item.year !== "number" || !Number.isFinite(item.year)
       ) continue;
-      clean.push({ ...item, depth: Math.max(1, Math.floor(item.depth)), year: Math.max(1, Math.floor(item.year)) });
+      seen.add(item.id);
+      clean.push({
+        id: item.id,
+        depth: Math.max(1, Math.floor(item.depth)),
+        year: Math.max(1, Math.floor(item.year)),
+        era: item.era,
+        kind: item.kind,
+        title: item.title,
+        relic: item.relic,
+        legend: item.legend,
+        ...(typeof item.dynasty === "string" && item.dynasty.trim() ? { dynasty: item.dynasty } : {}),
+      });
     }
+    clean.sort((a, b) => a.depth - b.depth);
     this.layers = clean.slice(-this.maxLayers);
   }
 }

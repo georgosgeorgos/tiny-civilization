@@ -81,6 +81,7 @@ import { animateTradeBoat, makeTradeBoat } from "./trade-ships";
 import { AutoTourController, type TourStop } from "./tour";
 import { computeEraProgress, stepSimulationSpeed } from "./era-progress";
 import { downloadSagaMarkdown } from "./saga-export";
+import { buildDecisionCaseBundle, createDecisionCaseRecord, downloadDecisionCasesJson, type DecisionCaseRecord } from "./decision-export";
 import { disposeObject3D } from "./dispose";
 import { exchangeRegions, type NetworkConnection, type NetworkRegion } from "./simulation/network.ts";
 import { forkCulture, forkInnovations, shouldSocietyCollapse, shouldSocietyFragment } from "./simulation/lineage.ts";
@@ -243,6 +244,7 @@ export class Game {
   private readonly celebrations = new CelebrationSystem();
   private readonly tour = new AutoTourController(9.5);
   private readonly strata = new StratigraphicArchive(18);
+  private readonly decisionCases: DecisionCaseRecord[] = [];
   private running = true;
   private hudTimer = 0;
   private qualityPreset: GraphicsQuality = "balanced";
@@ -362,6 +364,11 @@ export class Game {
         this.setHint(notable ? `Focused on ${notable.name}${notable.house ? ` (${notable.house})` : ""}, ${notable.title} (age ${notable.age}).` : `Focused on ${person.name}.`);
       },
       onDownloadSaga: (panelData) => this.exportChronicleMarkdown(panelData),
+      onExportDecisions: () => {
+        const bundle = buildDecisionCaseBundle(this.manifest.config.seed, this.origin, this.decisionCases);
+        downloadDecisionCasesJson(bundle);
+        this.setHint(`Exported ${bundle.cases.length} decision case(s) for Seed #${bundle.seed}.`);
+      },
       onCopySeedLink: () => this.copySeedLink(),
       onCopyCaption: (caption) => {
         if (navigator.clipboard?.writeText) {
@@ -3801,7 +3808,7 @@ export class Game {
       this.hud.showBanner(`New Era: ${era} — ${info.name} rises`, "triumph");
       this.setHint(`The civilization enters the ${era} era. ${info.name} now stands at the settlement heart.`);
     }
-    if (announce || this.strata.getLayers().length === 0) {
+    if ((prevEra !== null && prevEra !== era) || this.strata.getLayers().length === 0) {
       const monumentInfo = ERA_MONUMENT_TITLES[era];
       this.recordStratum("era", monumentInfo.name, `${monumentInfo.name} foundation stone`);
     }
@@ -4633,8 +4640,10 @@ export class Game {
     if (this.visualSeason === "Winter") sunColor.lerp(new THREE.Color(0xdcecff), 0.22);
     else if (this.visualSeason === "Autumn") sunColor.lerp(new THREE.Color(0xffd29a), 0.2);
     if (goldenHour > 0) sunColor.lerp(new THREE.Color(0xff9452), goldenHour * 0.55);
-    if (this.atmosphereState.sunWarmthShift !== 0) {
-      sunColor.offsetHSL(0, this.atmosphereState.sunWarmthShift * 0.5, this.atmosphereState.sunWarmthShift * 0.35);
+    if (this.atmosphereState.sunWarmthShift > 0) {
+      sunColor.lerp(new THREE.Color(0xffb66b), Math.min(0.3, this.atmosphereState.sunWarmthShift * 3.2));
+    } else if (this.atmosphereState.sunWarmthShift < 0) {
+      sunColor.lerp(new THREE.Color(0xc2d4dc), Math.min(0.28, -this.atmosphereState.sunWarmthShift * 3.5));
     }
     this.sunLight.color.copy(sunColor);
     (this.sunDisc.material as THREE.MeshBasicMaterial).color.set(day > 0.2 ? 0xffe6b0 : 0xff7b42);
@@ -4649,7 +4658,7 @@ export class Game {
     if (this.visualSeason === "Winter" && day > 0.25) fog.lerp(new THREE.Color(0xc8dce8), 0.24);
     if (this.event === "ash") fog.lerp(new THREE.Color(0x6a6058), 0.35);
     if (this.event === "drought") fog.lerp(new THREE.Color(0xc4b07a), 0.2);
-    if (day > 0.2 && this.atmosphereState.fogTintStrength > 0) {
+    if (day > 0.25 && this.atmosphereState.fogTintStrength > 0) {
       fog.lerp(new THREE.Color(this.atmosphereState.fogTintHex), this.atmosphereState.fogTintStrength);
     }
     if (this.scene.fog instanceof THREE.FogExp2) {
@@ -4997,6 +5006,9 @@ export class Game {
       moonPhase: moonPhaseFromDays(this.simDays).name,
       celestialEvent: this.celestialEvent?.name ?? null,
       strata: this.strata.getLayers(),
+      atmosphereMood: this.atmosphereState.moodLabel,
+      atmosphereHex: this.atmosphereState.monumentAuraHex,
+      decisionCasesCount: this.decisionCases.length,
     };
   }
 
@@ -5322,7 +5334,27 @@ export class Game {
     this.simulation.setStores({ food: this.food, wood: this.wood, gold: this.gold });
 
     const actor = auto ? "The council resolved" : "Decree enacted on";
-    this.setHint(`${actor} ${active.dilemma.title}: “${option.label}.” ${reaction.note}`);
+    const summaryText = `${actor} ${active.dilemma.title}: “${option.label}.” ${reaction.note}`;
+    const snapNow = this.simulation.snapshot;
+    this.decisionCases.push(createDecisionCaseRecord({
+      year: yearFromDays(this.simDays),
+      era: snapNow.era,
+      dilemma: active.dilemma,
+      option,
+      autoResolved: auto,
+      backedByBloc: reaction.backedBy,
+      alignedWithMajority: reaction.alignedWithMajority,
+      moodDelta: reaction.moodDelta,
+      outcomeSummary: summaryText,
+      population: this.citizens().length,
+      legitimacy: snapNow.institutions.legitimacy,
+      soil: snapNow.ecology.soil,
+      forest: snapNow.ecology.forest,
+      drought: snapNow.climate.drought,
+      disease: snapNow.ecology.disease,
+      blocs,
+    }));
+    this.setHint(summaryText);
     this.ambience.playMilestone();
     this.refreshHud();
   }

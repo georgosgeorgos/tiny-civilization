@@ -161,7 +161,7 @@ export function makeEraMonument(era: EvolutionEra): THREE.Group {
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.24, 1.56, 6), crystalMat);
   mast.position.y = 0.92;
   mast.castShadow = true;
-  const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 1), crystalMat);
+  const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 1), crystalMat.clone());
   orb.position.y = 1.88;
   orb.userData.pulseBeacon = true;
   const outerHalo = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.028, 8, 24), goldMat);
@@ -190,7 +190,7 @@ export function updateEraMonument(
         const baseIntensity = aura ? aura.intensity : 1.15;
         mat.emissiveIntensity = baseIntensity + Math.sin(time * 2.8) * 0.28;
       }
-      if (aura && mat.emissive) {
+      if (aura && mat.emissive && !child.userData.keepEmissiveColor) {
         mat.emissive.setHex(aura.hex);
       }
     }
@@ -253,6 +253,7 @@ export function makeDilemmaRelic(key: string, slotIndex: number): THREE.Group {
     const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), glowMat);
     flame.position.y = 0.21;
     flame.userData.pulseBeacon = true;
+    flame.userData.keepEmissiveColor = true;
     relic.add(bowl, flame);
   }
   return relic;

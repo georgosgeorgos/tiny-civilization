@@ -38,6 +38,9 @@ export type ObserverPanelData = {
   moonPhase: string;
   celestialEvent: string | null;
   strata?: readonly EraStratum[];
+  atmosphereMood?: string;
+  atmosphereHex?: number;
+  decisionCasesCount?: number;
 };
 
 export type TileInspection = {
@@ -189,6 +192,7 @@ export class ObserverPanel {
   private onFocusMonument?: () => void;
   private onFocusCitizen?: (personId: string) => void;
   private onDownloadSaga?: (data: ObserverPanelData) => void;
+  private onExportDecisions?: () => void;
   private onCopySeedLink?: () => void;
   private onCopyCaption?: (caption: string) => void;
   private onPlayWhatIfFork?: (policy: WhatIfPolicyId) => void;
@@ -199,6 +203,7 @@ export class ObserverPanel {
     onFocusMonument?: () => void;
     onFocusCitizen?: (personId: string) => void;
     onDownloadSaga?: (data: ObserverPanelData) => void;
+    onExportDecisions?: () => void;
     onCopySeedLink?: () => void;
     onCopyCaption?: (caption: string) => void;
     onPlayWhatIfFork?: (policy: WhatIfPolicyId) => void;
@@ -208,6 +213,7 @@ export class ObserverPanel {
     this.onFocusMonument = callbacks?.onFocusMonument;
     this.onFocusCitizen = callbacks?.onFocusCitizen;
     this.onDownloadSaga = callbacks?.onDownloadSaga;
+    this.onExportDecisions = callbacks?.onExportDecisions;
     this.onCopySeedLink = callbacks?.onCopySeedLink;
     this.onCopyCaption = callbacks?.onCopyCaption;
     this.onPlayWhatIfFork = callbacks?.onPlayWhatIfFork;
@@ -262,7 +268,7 @@ export class ObserverPanel {
       });
     });
     this.body?.addEventListener("click", (event) => {
-      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-focus-society], [data-chronicle-filter], [data-focus-monument], [data-focus-citizen], [data-download-saga], [data-run-whatif], [data-play-whatif], [data-copy-caption]");
+      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-focus-society], [data-chronicle-filter], [data-focus-monument], [data-focus-citizen], [data-download-saga], [data-export-decisions], [data-run-whatif], [data-play-whatif], [data-copy-caption]");
       if (!target) return;
       if (target.dataset.focusSociety) {
         this.onFocusSociety?.(target.dataset.focusSociety);
@@ -276,6 +282,8 @@ export class ObserverPanel {
         this.onFocusMonument?.();
       } else if (target.dataset.downloadSaga !== undefined) {
         if (this.lastData) this.onDownloadSaga?.(this.lastData);
+      } else if (target.dataset.exportDecisions !== undefined) {
+        this.onExportDecisions?.();
       } else if (target.dataset.runWhatif !== undefined) {
         this.runWhatIfBranch();
       } else if (target.dataset.playWhatif !== undefined) {
@@ -548,7 +556,10 @@ export class ObserverPanel {
     this.body.innerHTML = `
       ${shareCaption ? `<div class="share-caption-bar"><span>${esc(shareCaption)}</span><button type="button" class="drawer-export-btn" data-copy-caption="${esc(shareCaption)}">Copy</button></div>` : ""}
       <div class="panel-card">
-        <div class="panel-card-title">Civilization Profile</div>
+        <div class="panel-card-title profile-title-row">
+          <span>Civilization Profile</span>
+          ${data.atmosphereMood ? `<span class="mood-pill" style="border-color:#${(data.atmosphereHex ?? 0x7ce0c2).toString(16).padStart(6, "0")}55;color:#${(data.atmosphereHex ?? 0x7ce0c2).toString(16).padStart(6, "0")}">${esc(data.atmosphereMood)}</span>` : ""}
+        </div>
         <div class="profile-grid">
           <div><span>Era</span><b>${esc(snap.era)}</b></div>
           <div><span>Climate</span><b>${esc(snap.climate.regime)}</b></div>
@@ -798,7 +809,10 @@ export class ObserverPanel {
     this.body.innerHTML = `
       <div class="chronicle-toolbar">
         <div class="filter-bar">${chips}</div>
-        <button type="button" class="visit-monument" data-download-saga="true" title="Download full Markdown history booklet">Download Saga (.md)</button>
+        <div class="chronicle-actions">
+          <button type="button" class="visit-monument" data-export-decisions="true" title="Export resolved dilemma decision cases as portable JSON">Cases (${data.decisionCasesCount ?? 0})</button>
+          <button type="button" class="visit-monument" data-download-saga="true" title="Download full Markdown history booklet">Saga (.md)</button>
+        </div>
       </div>
       <ol class="chronicle-list">${items}</ol>
     `;

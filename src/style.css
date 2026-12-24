@@ -1102,3 +1102,15 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .stratum-head span { font-size: 9px; color: var(--muted); }
 .stratum-relic { font-size: 9px; color: #f0c96e; text-transform: capitalize; }
 .stratum-legend { font-size: 10px; color: #b7cac3; line-height: 1.35; font-style: italic; }
+.profile-title-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.mood-pill {
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0.02em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(124, 224, 194, 0.35);
+  background: rgba(255, 255, 255, 0.04);
+}
+.chronicle-actions { display: flex; gap: 5px; flex-shrink: 0; }
