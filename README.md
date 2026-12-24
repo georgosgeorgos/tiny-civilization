@@ -84,6 +84,7 @@ or your interventions.
 | `M` | Toggle procedural ocean & weather soundscape |
 | `H` | Toggle cinematic (HUD-free) mode |
 | `G` | Toggle gentle Cinematic Auto-Tour camera |
+| `L` | Cycle 3D Spatial Ecology Lens (Natural / Soil / Drought / Contagion) |
 | `R` | Recenter observer on the home settlement |
 | `1`–`4` | Switch between Local, World, Universe, and Subatomic views |
 | `?` | Toggle Keyboard Shortcuts & Observer Guide overlay |
@@ -160,7 +161,7 @@ and demographic rules differ from older runs.
 | `src/era-monuments.ts` and `src/celebration.ts` | Evolving 3D era landmarks, Dilemma Relics, Dynasty Beacons, and celebratory sky-lanterns |
 | `src/dilemmas.ts`, `src/notables.ts`, `src/celestial.ts` | Historical dilemmas, notable dynasties & ethos, lunar phases, aurora, and comets/eclipses |
 | `src/world-save.ts`, `src/presets.ts`, `src/saga-export.ts`, `src/postcard.ts` | Complete world save/load, curated presets/`?seed=` links, Markdown Chronicle export, and PNG postcards |
-| `src/ambience.ts` and `src/quality.ts` | Opt-in Web Audio soundscape and High/Balanced/Eco graphics presets |
+| `src/ambience.ts`, `src/quality.ts`, `src/ecology-lens.ts` | Opt-in Web Audio soundscape, High/Balanced/Eco graphics presets, and 3D Spatial Ecology Lenses |
 | `src/population.ts` and `src/catastrophes.ts` | Births, aging mortality, hardship losses, and natural catastrophes |
 | `src/directive.ts` and `src/openrouter.ts` | Local proposal rules and the optional AI council interpreter |
 | `src/simulation/` | Headless settlement ecology, culture, institutions, labor, and research engine |

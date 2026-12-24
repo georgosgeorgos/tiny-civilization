@@ -11,6 +11,7 @@ export type KeybindingAction =
   | "sound"
   | "cinematic"
   | "tour"
+  | "ecology-lens"
   | "recenter"
   | "shortcuts"
   | "view-local"
@@ -38,6 +39,7 @@ export const KEY_BINDINGS: readonly KeybindingDef[] = [
   { action: "view-universe", group: "camera", keys: ["3"], displayKey: "", description: "" },
   { action: "view-subatomic", group: "camera", keys: ["4"], displayKey: "", description: "" },
   { action: "tour", group: "camera", keys: ["g", "G"], displayKey: "G", description: "Toggle Cinematic Auto-Tour" },
+  { action: "ecology-lens", group: "observatory", keys: ["l", "L"], displayKey: "L", description: "Cycle 3D Ecology Lens (Soil / Drought / Contagion)" },
   { action: "recenter", group: "camera", keys: ["r", "R"], displayKey: "R", description: "Recenter on home settlement" },
   { action: "pause", group: "observatory", keys: [" "], displayKey: "Space", description: "Pause / resume simulation" },
   { action: "speed-down", group: "observatory", keys: ["["], displayKey: "[ / ]", description: "Step speed slower / faster" },

@@ -73,6 +73,7 @@ import { NotableRegistry } from "./notables";
 import { advanceCelestialEvent, moonPhaseFromDays, rollCelestialEvent, type CelestialEventState } from "./celestial";
 import { CelebrationSystem } from "./celebration";
 import { nextQuality, parseQuality, QUALITY_PROFILES, QUALITY_STORAGE_KEY, type GraphicsQuality } from "./quality";
+import { ECOLOGY_LENS_HINTS, ECOLOGY_LENS_LABELS, ecologyLensColorHex, nextEcologyLens, tileEcologyMetric, type EcologyLensMode } from "./ecology-lens";
 import { animateTradeBoat, makeTradeBoat } from "./trade-ships";
 import { AutoTourController, type TourStop } from "./tour";
 import { computeEraProgress, stepSimulationSpeed } from "./era-progress";
@@ -241,6 +242,7 @@ export class Game {
   private running = true;
   private hudTimer = 0;
   private qualityPreset: GraphicsQuality = "balanced";
+  private ecologyLens: EcologyLensMode = "normal";
   private renderScale = 1.5;
   private qualityTimer = 0;
   private qualityFrames = 0;
@@ -662,6 +664,7 @@ export class Game {
             ? makeSandMaterial(tint)
             : makeGrassMaterial(tint);
     this.applyTerritoryColor(top.color, stored.owner, stored.territory);
+    top.userData.baseColorHex = top.color.getHex();
     const bottom = new THREE.MeshStandardMaterial({ color: this.spacecraftMode ? 0x101923 : 0x3d2a1c, roughness: this.spacecraftMode ? 0.52 : 1, metalness: this.spacecraftMode ? 0.45 : 0, flatShading: true });
     const mesh = new THREE.Mesh(this.hexGeo, [cliff, top, bottom]);
     mesh.position.set(x, baseY, z);
@@ -969,6 +972,9 @@ export class Game {
     });
     document.querySelector<HTMLButtonElement>("#toggle-quality")?.addEventListener("click", () => {
       this.applyQualityPreset(nextQuality(this.qualityPreset), true);
+    });
+    document.querySelector<HTMLButtonElement>("#toggle-eco-lens")?.addEventListener("click", () => {
+      this.cycleEcologyLens();
     });
     document.querySelector<HTMLButtonElement>("#toggle-tour")?.addEventListener("click", () => {
       this.toggleAutoTour();
@@ -1313,6 +1319,8 @@ export class Game {
         this.capturePostcard();
       } else if (action === "tour") {
         this.toggleAutoTour();
+      } else if (action === "ecology-lens") {
+        this.cycleEcologyLens();
       } else if (action === "speed-down") {
         this.setObserverSpeed(stepSimulationSpeed(this.speed, -1));
       } else if (action === "speed-up") {
@@ -4847,7 +4855,54 @@ export class Game {
     if (this.observerPanel.isOpen()) {
       this.observerPanel.update(this.buildObserverPanelData(simulation, snap.housing));
     }
+    if (this.ecologyLens !== "normal") this.applyEcologyLens();
     if (this.citizens().length > 0 && this.food < 1) this.setHint("The village is hungry. Auto will try a farm or fishery.");
+  }
+
+  private cycleEcologyLens(): void {
+    this.ecologyLens = nextEcologyLens(this.ecologyLens);
+    const btn = document.querySelector<HTMLButtonElement>("#toggle-eco-lens");
+    if (btn) {
+      btn.textContent = ECOLOGY_LENS_LABELS[this.ecologyLens];
+      btn.classList.toggle("active", this.ecologyLens !== "normal");
+    }
+    this.applyEcologyLens();
+    this.setHint(ECOLOGY_LENS_HINTS[this.ecologyLens]);
+  }
+
+  private applyEcologyLens(): void {
+    const snap = this.simulation.snapshot;
+    const pandemicActive = Boolean(snap.pandemic && !snap.pandemic.resolved);
+    for (const tile of this.tiles.values()) {
+      const mats = tile.mesh.material;
+      if (!Array.isArray(mats) || !(mats[1] instanceof THREE.MeshStandardMaterial)) continue;
+      const top = mats[1];
+      if (this.ecologyLens === "normal") {
+        if (typeof top.userData.baseColorHex === "number") {
+          top.color.setHex(top.userData.baseColorHex);
+        }
+        continue;
+      }
+      if (typeof top.userData.baseColorHex !== "number") {
+        top.userData.baseColorHex = top.color.getHex();
+      }
+      const metric = tileEcologyMetric(this.ecologyLens, {
+        q: tile.q,
+        r: tile.r,
+        coast: tile.coast,
+        elevation: tile.scaleY * 0.4,
+        hasBuilding: Boolean(tile.building),
+        isFarmOrMine: tile.building === "farm" || tile.building === "mine" || tile.building === "lumber",
+        isHub: tile.building === "market" || tile.building === "shrine" || tile.building === "hut",
+        soil: snap.ecology.soil,
+        water: snap.ecology.water,
+        forest: snap.ecology.forest,
+        disease: snap.ecology.disease,
+        drought: snap.climate.drought,
+        pandemicActive,
+      });
+      top.color.setHex(ecologyLensColorHex(this.ecologyLens, metric));
+    }
   }
 
   private buildObserverPanelData(
