@@ -9,6 +9,7 @@ import type { StoredTile } from "./world-state";
 import type { Society } from "./game-types";
 import type { NotableCitizen } from "./notables";
 import type { CelestialEventState } from "./celestial";
+import type { EraStratum } from "./strata.ts";
 
 export const WORLD_SAVE_SCHEMA = "tiny-civilization.save/v1" as const;
 export const QUICK_SAVE_STORAGE_KEY = "tiny-civilization.quicksave.v1";
@@ -71,6 +72,7 @@ export type WorldSaveFile = {
     nextYear: number;
     monumentRelics?: string[];
   };
+  strata?: EraStratum[];
   camera: {
     target: [number, number, number];
     position: [number, number, number];

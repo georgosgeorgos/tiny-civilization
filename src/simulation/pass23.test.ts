@@ -54,10 +54,12 @@ test("computeCouncilBlocs returns normalized shares summing to 100 with dynasty 
   assert.deepEqual(stewards.dynasties, ["House Lyra", "House Orin"]);
 });
 
-test("dilemma options map to Council Blocs and react cleanly when siding with vs overruling majority", () => {
+test("dilemma options map to all three Council Blocs and react cleanly when siding with vs overruling majority", () => {
   const granary = HISTORICAL_DILEMMAS[0]!;
-  assert.equal(blocBackingForOption(granary.options[0]), "stewards");
+  const grove = HISTORICAL_DILEMMAS[1]!;
+  assert.equal(blocBackingForOption(granary.options[0]), "commons");
   assert.equal(blocBackingForOption(granary.options[1]), "guild");
+  assert.equal(blocBackingForOption(grove.options[0]), "stewards");
 
   const blocs = computeCouncilBlocs(
     [
@@ -67,7 +69,7 @@ test("dilemma options map to Council Blocs and react cleanly when siding with vs
     { forms: ["sanctuary"], legitimacy: 0.7, commonReserve: 5, inequality: 0.2 },
   );
 
-  const aligned = dilemmaBlocReaction(granary.options[0], blocs);
+  const aligned = dilemmaBlocReaction(grove.options[0], blocs);
   assert.equal(aligned.alignedWithMajority, true);
   assert.equal(aligned.moodDelta, 4);
 

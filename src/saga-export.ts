@@ -122,6 +122,16 @@ export function buildSagaMarkdown(data: ObserverPanelData, meta: SagaMetadata): 
     lines.push("");
   }
 
+  // Stratigraphic Heritage & Ancestor Legends
+  if (data.strata && data.strata.length > 0) {
+    lines.push("## Stratigraphic Heritage & Ancestor Legends");
+    lines.push("");
+    for (const s of data.strata) {
+      lines.push(`- **Layer ${s.depth} (Y${s.year} · ${s.era}) — ${s.title}** [${s.relic}]: ${s.legend}`);
+    }
+    lines.push("");
+  }
+
   // Chronicle Annals
   lines.push("## Chronicle Annals");
   lines.push("");

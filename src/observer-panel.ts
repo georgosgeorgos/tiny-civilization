@@ -4,6 +4,7 @@ import type { EvolutionEra } from "./simulation/evolution.ts";
 import type { Demographics } from "./population.ts";
 import type { Society } from "./game-types";
 import type { NotableCitizen } from "./notables";
+import type { EraStratum } from "./strata.ts";
 import { ERA_MONUMENT_TITLES, EVOLUTION_ERAS } from "./era-progress.ts";
 import { politicalSummary } from "./simulation/institutions.ts";
 import { computeCouncilBlocs } from "./council-blocs.ts";
@@ -36,6 +37,7 @@ export type ObserverPanelData = {
   ancestors: readonly NotableCitizen[];
   moonPhase: string;
   celestialEvent: string | null;
+  strata?: readonly EraStratum[];
 };
 
 export type TileInspection = {
@@ -694,6 +696,23 @@ export class ObserverPanel {
       </div>
     ` : "";
 
+    const strataLayers = data.strata ?? [];
+    const strataCards = strataLayers.length > 0
+      ? strataLayers
+          .slice(0, 8)
+          .map((s) => `
+            <div class="stratum-row">
+              <div class="stratum-head">
+                <strong>L${s.depth} · ${esc(s.title)}</strong>
+                <span>Y${s.year} · ${esc(s.era)}</span>
+              </div>
+              <div class="stratum-relic">Relic: ${esc(s.relic)}</div>
+              <div class="stratum-legend">${esc(s.legend)}</div>
+            </div>
+          `)
+          .join("")
+      : `<div class="muted-note">Buried strata accumulate as eras rise, decrees are carved, and crises pass.</div>`;
+
     const shareCaption = data.seed !== undefined
       ? formatDailyShareCaption(data.year, data.snapshot.era, data.demographics.children + data.demographics.adults + data.demographics.elders, data.seed)
       : null;
@@ -710,6 +729,10 @@ export class ObserverPanel {
           <button type="button" class="visit-monument" data-focus-monument="true">Visit</button>
         </div>
         <div class="era-journey">${journeyStrip}</div>
+      </div>
+      <div class="panel-card">
+        <div class="panel-card-title">Stratigraphic Archive (${strataLayers.length} layers)</div>
+        <div class="strata-list">${strataCards}</div>
       </div>
       <div class="panel-card">
         <div class="panel-card-title">History Scrubber &amp; What-If Lab · Y${scrubbedYear}</div>

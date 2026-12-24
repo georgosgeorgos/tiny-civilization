@@ -1089,3 +1089,16 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .bloc-fill { display: block; height: 100%; border-radius: 999px; }
 .bloc-dynasties { font-size: 9px; color: #9db2aa; }
 .dilemma-bloc-tag { display: block; font-style: normal; font-size: 10px; font-weight: 600; margin-top: 2px; }
+.strata-list { display: grid; gap: 7px; }
+.stratum-row {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border-left: 2px solid rgba(240, 201, 110, 0.55);
+  background: rgba(255, 255, 255, 0.035);
+  display: grid;
+  gap: 2px;
+}
+.stratum-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; color: var(--ink); }
+.stratum-head span { font-size: 9px; color: var(--muted); }
+.stratum-relic { font-size: 9px; color: #f0c96e; text-transform: capitalize; }
+.stratum-legend { font-size: 10px; color: #b7cac3; line-height: 1.35; font-style: italic; }

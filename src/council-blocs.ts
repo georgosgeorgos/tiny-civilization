@@ -86,16 +86,22 @@ export function computeCouncilBlocs(
     .sort((a, b) => b.share - a.share);
 }
 
-/** Determine which Rival Council Bloc backs a given Historical Dilemma option. */
+/** Determine which Rival Council Bloc backs a given Historical Dilemma option via weighted trait/directive scoring. */
 export function blocBackingForOption(option: DilemmaOption): CouncilBlocId {
-  const traits = new Set(option.affinity.traits);
-  const dirs = new Set(option.affinity.directives);
-  if (traits.has("stewardship") || traits.has("resilience")) return "stewards";
-  if (traits.has("mobility") || traits.has("curiosity") || dirs.has("wealth") || dirs.has("growth") || dirs.has("frontier")) {
-    return "guild";
+  const scores: Record<CouncilBlocId, number> = { commons: 0, guild: 0, stewards: 0 };
+  for (const t of option.affinity.traits) {
+    if (t === "cooperation") scores.commons += 2;
+    else if (t === "stewardship" || t === "resilience") scores.stewards += 2;
+    else if (t === "mobility" || t === "curiosity") scores.guild += 2;
   }
-  if (traits.has("cooperation") || dirs.has("food") || dirs.has("balanced")) return "commons";
-  return "stewards";
+  for (const d of option.affinity.directives) {
+    if (d === "food" || d === "balanced") scores.commons += 1.2;
+    else if (d === "culture") scores.stewards += 1.2;
+    else if (d === "wealth" || d === "growth" || d === "frontier") scores.guild += 1.2;
+  }
+  if (scores.commons >= scores.stewards && scores.commons >= scores.guild) return "commons";
+  if (scores.stewards >= scores.guild) return "stewards";
+  return "guild";
 }
 
 export type DilemmaBlocReaction = {

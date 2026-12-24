@@ -71,6 +71,7 @@ import { blocBackingForOption, computeCouncilBlocs, COUNCIL_BLOC_META, dilemmaBl
 import { downloadPostcardPng } from "./postcard";
 import { seedQueryUrlFromConfig, shareableUrlFromConfig } from "./presets";
 import { NotableRegistry } from "./notables";
+import { StratigraphicArchive, type StratumKind } from "./strata";
 import { advanceCelestialEvent, moonPhaseFromDays, rollCelestialEvent, type CelestialEventState } from "./celestial";
 import { CelebrationSystem } from "./celebration";
 import { nextQuality, parseQuality, QUALITY_PROFILES, QUALITY_STORAGE_KEY, type GraphicsQuality } from "./quality";
@@ -240,6 +241,7 @@ export class Game {
   private readonly life = new LivingWorld();
   private readonly celebrations = new CelebrationSystem();
   private readonly tour = new AutoTourController(9.5);
+  private readonly strata = new StratigraphicArchive(18);
   private running = true;
   private hudTimer = 0;
   private qualityPreset: GraphicsQuality = "balanced";
@@ -1067,6 +1069,7 @@ export class Game {
         nextYear: this.nextDilemmaYear,
         monumentRelics: [...this.monumentRelics],
       },
+      strata: this.strata.exportState(),
       camera: {
         target: [this.controls.target.x, this.controls.target.y, this.controls.target.z],
         position: [this.camera.position.x, this.camera.position.y, this.camera.position.z],
@@ -1208,6 +1211,11 @@ export class Game {
       this.seenDilemmas.clear();
       this.nextDilemmaYear = yearFromDays(this.simDays) + 8;
     }
+    this.activeDilemma = null;
+    const dilemmaCard = document.querySelector<HTMLElement>("#dilemma-card");
+    dilemmaCard?.classList.remove("is-open");
+    dilemmaCard?.setAttribute("aria-hidden", "true");
+    this.strata.loadState(save.strata);
     this.monumentEra = null;
     this.syncEraMonument(this.simulation.snapshot.era, false);
     this.setDirective(this.directive);
@@ -1755,6 +1763,8 @@ export class Game {
     for (const hex of hexNeighbors(tile.q, tile.r)) {
       const next = this.tiles.get(hexKey(hex.q, hex.r));
       if (!next?.building || !next.ready || !tile.ready || next.owner !== tile.owner) continue;
+      const edge = [hexKey(tile.q, tile.r), hexKey(next.q, next.r)].sort().join(":");
+      if (this.roadEdges.has(edge)) continue;
       const nextBase = new THREE.Color(typeof next.topMat.userData.baseColorHex === "number" ? next.topMat.userData.baseColorHex : next.topMat.color.getHex());
       nextBase.lerp(new THREE.Color(0x6b5344), 0.18);
       next.topMat.userData.baseColorHex = nextBase.getHex();
@@ -1764,8 +1774,6 @@ export class Game {
       tileBase.lerp(new THREE.Color(0x6b5344), 0.12);
       tile.topMat.userData.baseColorHex = tileBase.getHex();
       if (this.ecologyLens === "normal") tile.topMat.color.copy(tileBase);
-      const edge = [hexKey(tile.q, tile.r), hexKey(next.q, next.r)].sort().join(":");
-      if (this.roadEdges.has(edge)) continue;
       this.recordStratigraphy(next, "trade", 0.06);
       this.recordStratigraphy(tile, "trade", 0.06);
       const start = this.tileTop(tile);
@@ -3785,6 +3793,21 @@ export class Game {
       this.hud.showBanner(`New Era: ${era} — ${info.name} rises`, "triumph");
       this.setHint(`The civilization enters the ${era} era. ${info.name} now stands at the settlement heart.`);
     }
+    const monumentInfo = ERA_MONUMENT_TITLES[era];
+    this.recordStratum("era", monumentInfo.name, `${monumentInfo.name} foundation stone`);
+  }
+
+  private recordStratum(kind: StratumKind, label: string, relic?: string): void {
+    const rep = this.notables.getAncestors()[0] ?? this.notables.getLiving()[0];
+    this.strata.record({
+      year: yearFromDays(this.simDays),
+      era: this.simulation.snapshot.era,
+      kind,
+      label,
+      relic,
+      dynasty: rep?.house,
+      ancestorName: rep?.name,
+    });
   }
 
   private trackNewTechniques(techniques: readonly string[], regionId: string): void {
@@ -4400,10 +4423,12 @@ export class Game {
       this.catastrophe = rolled.catastrophe;
       this.food *= 0.4;
       applyLocustDamage(this.societies.values());
+      this.recordStratum("catastrophe", "Locust Swarm");
       this.setHint(rolled.hint);
       return;
     }
     this.catastrophe = rolled.catastrophe;
+    this.recordStratum("catastrophe", rolled.catastrophe.kind);
     if (rolled.eruption) this.lastEruptionDay = this.simDays;
     if (rolled.markCrater) this.worldState.setLandmarkOverride(rolled.markCrater.q, rolled.markCrater.r, "crater");
     this.setHint(rolled.hint);
@@ -4947,6 +4972,7 @@ export class Game {
       ancestors: this.notables.getAncestors(),
       moonPhase: moonPhaseFromDays(this.simDays).name,
       celestialEvent: this.celestialEvent?.name ?? null,
+      strata: this.strata.getLayers(),
     };
   }
 
@@ -5248,10 +5274,9 @@ export class Game {
     if (eff.food) this.food = Math.max(0, this.food + eff.food);
     if (eff.wood) this.wood = Math.max(0, this.wood + eff.wood);
     if (eff.gold) this.gold = Math.max(0, this.gold + eff.gold);
-    if (eff.mood) this.mood = Math.max(0, Math.min(100, this.mood + eff.mood));
     const blocs = computeCouncilBlocs(this.notables.getLiving(), this.simulation.snapshot.institutions);
     const reaction = dilemmaBlocReaction(option, blocs);
-    this.mood = Math.max(0, Math.min(100, this.mood + reaction.moodDelta));
+    this.mood = Math.max(0, Math.min(100, this.mood + (eff.mood ?? 0) + reaction.moodDelta));
     if (eff.knowledge) {
       this.technology += eff.knowledge;
       this.simulation.addKnowledge(eff.knowledge);
@@ -5269,6 +5294,7 @@ export class Game {
       this.monumentRelics.push(relicKey);
       this.eraMonument?.add(makeDilemmaRelic(relicKey, this.monumentRelics.length - 1));
     }
+    this.recordStratum("dilemma", option.label, `${relicKey.replaceAll("-", " ")} relic`);
     this.simulation.setStores({ food: this.food, wood: this.wood, gold: this.gold });
 
     const actor = auto ? "The council resolved" : "Decree enacted on";

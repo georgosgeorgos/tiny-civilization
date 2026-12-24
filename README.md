@@ -56,9 +56,11 @@ or your interventions.
      options), political legitimacy summary, sticky institutions & factions,
      innovations, practices, and clickable neighboring societies.
    - **Eras & What-If Lab:** Tracks your evolving **3D Era Monument** (*Hearth
-     Circle* → *Starlight Tether*) ringed by permanent **Dilemma Relics**, plus
-     an interactive **History Scrubber** and **What-If Fork (+25 yr)** with
-     color-coded causal diff pills (Canopy, Pop Cap, Legitimacy, Era).
+     Circle* → *Starlight Tether*) ringed by permanent **Dilemma Relics**, the
+     **Stratigraphic Archive** (buried era layers, ancestor relics, and legends
+     referencing past dynasties), plus an interactive **History Scrubber** and
+     **What-If Fork** (*Preview +25 yr* causal diff pills or **Play Fork** into
+     a live alternate branch).
    - **Chronicle:** Filterable historical event log and **Export .md** /
      **Download Saga** Markdown booklet export (eras, ecological verdict,
      surviving dynasties, dilemmas & relics, and annals).
