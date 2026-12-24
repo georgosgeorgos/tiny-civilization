@@ -10,6 +10,7 @@ import type { Society } from "./game-types";
 import type { NotableCitizen } from "./notables";
 import type { CelestialEventState } from "./celestial";
 import type { EraStratum } from "./strata.ts";
+import type { DecisionCaseRecord } from "./decision-export.ts";
 
 export const WORLD_SAVE_SCHEMA = "tiny-civilization.save/v1" as const;
 export const QUICK_SAVE_STORAGE_KEY = "tiny-civilization.quicksave.v1";
@@ -73,6 +74,7 @@ export type WorldSaveFile = {
     monumentRelics?: string[];
   };
   strata?: EraStratum[];
+  decisionCases?: DecisionCaseRecord[];
   camera: {
     target: [number, number, number];
     position: [number, number, number];
@@ -100,7 +102,33 @@ export function parseWorldSave(raw: string): WorldSaveFile {
   if (!record.engineCheckpoint || typeof record.engineCheckpoint !== "object" || !(record.engineCheckpoint as SimulationSnapshot).continuation) {
     throw new Error("Save file is missing a portable simulation checkpoint.");
   }
-  if (!record.worldState || !Array.isArray(record.people) || !Array.isArray(record.societies)) {
+  const isFiniteNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+  const cfg = record.config as { seed?: unknown; origin?: unknown; archetype?: unknown } | undefined;
+  if (!cfg || !isFiniteNum(cfg.seed) || typeof cfg.origin !== "string" || typeof cfg.archetype !== "string") {
+    throw new Error("Save file has invalid world configuration.");
+  }
+  const stores = record.stores as { food?: unknown; wood?: unknown; gold?: unknown } | undefined;
+  if (!stores || !isFiniteNum(stores.food) || !isFiniteNum(stores.wood) || !isFiniteNum(stores.gold)) {
+    throw new Error("Save file has invalid resource stores.");
+  }
+  if (
+    !isFiniteNum(record.simDays) || !isFiniteNum(record.weatherDays) ||
+    !isFiniteNum(record.mood) || !isFiniteNum(record.technology) || !isFiniteNum(record.hullIntegrity)
+  ) {
+    throw new Error("Save file has non-finite simulation state values.");
+  }
+  if (typeof record.directive !== "string" || !Array.isArray(record.directiveQueue) || !Array.isArray(record.directiveHistory)) {
+    throw new Error("Save file has malformed council directives.");
+  }
+  const ws = record.worldState as { tiles?: unknown; biomeOverrides?: unknown; landmarkOverrides?: unknown; regionInnovations?: unknown } | undefined;
+  if (!ws || !Array.isArray(ws.tiles) || !Array.isArray(ws.biomeOverrides) || !Array.isArray(ws.landmarkOverrides) || !Array.isArray(ws.regionInnovations)) {
+    throw new Error("Save file has malformed world state.");
+  }
+  const chron = record.chronicle as { events?: unknown; checkpoints?: unknown } | undefined;
+  if (!chron || !Array.isArray(chron.events) || !Array.isArray(chron.checkpoints)) {
+    throw new Error("Save file has malformed chronicle data.");
+  }
+  if (!Array.isArray(record.people) || !Array.isArray(record.societies)) {
     throw new Error("Save file is missing world, population, or society records.");
   }
   const cam = record.camera as { target?: unknown; position?: unknown } | undefined;
@@ -116,14 +144,22 @@ export function parseWorldSave(raw: string): WorldSaveFile {
     }
   }
   if (record.dilemmas !== undefined) {
-    const d = record.dilemmas as { seenIds?: unknown; nextYear?: unknown };
-    if (!d || !Array.isArray(d.seenIds) || typeof d.nextYear !== "number" || !Number.isFinite(d.nextYear)) {
+    const d = record.dilemmas as { seenIds?: unknown; nextYear?: unknown; monumentRelics?: unknown };
+    if (!d || !Array.isArray(d.seenIds) || !isFiniteNum(d.nextYear)) {
       throw new Error("Save file has malformed dilemma data.");
+    }
+    if (d.monumentRelics !== undefined && (!Array.isArray(d.monumentRelics) || !d.monumentRelics.every((r) => typeof r === "string"))) {
+      throw new Error("Save file has malformed monument relics.");
     }
   }
   if (record.strata !== undefined) {
     if (!Array.isArray(record.strata)) {
       throw new Error("Save file has malformed stratigraphic data.");
+    }
+  }
+  if (record.decisionCases !== undefined) {
+    if (!Array.isArray(record.decisionCases)) {
+      throw new Error("Save file has malformed decision case data.");
     }
   }
   return record as unknown as WorldSaveFile;

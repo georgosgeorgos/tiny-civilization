@@ -116,16 +116,96 @@ export function parseDecisionCases(raw: string): DecisionCaseBundle {
   if (!rec || rec.schema !== DECISION_CASE_SCHEMA) {
     throw new Error(`Unsupported decision case schema (expected ${DECISION_CASE_SCHEMA}).`);
   }
-  if (typeof rec.seed !== "number" || !Number.isFinite(rec.seed) || typeof rec.origin !== "string" || !Array.isArray(rec.cases)) {
+  if (typeof rec.seed !== "number" || !Number.isFinite(rec.seed) || typeof rec.origin !== "string" || typeof rec.exportedAt !== "string" || !Array.isArray(rec.cases)) {
     throw new Error("Decision case bundle is missing required metadata or cases array.");
   }
-  for (const item of rec.cases) {
-    const c = item as Record<string, unknown> | null;
-    if (!c || typeof c.caseId !== "string" || typeof c.dilemmaId !== "string" || typeof c.chosenLabel !== "string" || !c.evidence || typeof c.evidence !== "object") {
-      throw new Error("Decision case bundle contains a malformed case entry.");
-    }
+  const sanitized = sanitizeDecisionCaseRecords(rec.cases, Math.max(64, rec.cases.length));
+  if (sanitized.length !== rec.cases.length) {
+    throw new Error("Decision case bundle contains a malformed or duplicate case entry.");
   }
-  return rec as unknown as DecisionCaseBundle;
+  return {
+    schema: DECISION_CASE_SCHEMA,
+    exportedAt: rec.exportedAt,
+    seed: rec.seed,
+    origin: rec.origin,
+    cases: sanitized,
+  };
+}
+
+const VALID_BLOCS = new Set<CouncilBlocId>(["commons", "guild", "stewards"]);
+
+/** Defensively sanitize an untrusted array of DecisionCaseRecord entries (e.g. from WorldSaveFile). */
+export function sanitizeDecisionCaseRecords(raw: unknown, maxCases = 64): DecisionCaseRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const clean: DecisionCaseRecord[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const c = item as Record<string, unknown>;
+    const ev = c.evidence as Record<string, unknown> | null | undefined;
+    if (
+      typeof c.caseId !== "string" || !c.caseId.trim() || seen.has(c.caseId) ||
+      typeof c.year !== "number" || !Number.isFinite(c.year) ||
+      typeof c.era !== "string" || !c.era.trim() ||
+      typeof c.dilemmaId !== "string" || !c.dilemmaId.trim() ||
+      typeof c.title !== "string" ||
+      typeof c.prompt !== "string" ||
+      (c.chosenOptionId !== "a" && c.chosenOptionId !== "b") ||
+      typeof c.chosenLabel !== "string" ||
+      typeof c.autoResolved !== "boolean" ||
+      !VALID_BLOCS.has(c.backedByBloc as CouncilBlocId) ||
+      typeof c.alignedWithMajority !== "boolean" ||
+      typeof c.moodDelta !== "number" || !Number.isFinite(c.moodDelta) ||
+      typeof c.outcomeSummary !== "string" ||
+      !ev || typeof ev !== "object" ||
+      typeof ev.population !== "number" || !Number.isFinite(ev.population) ||
+      typeof ev.legitimacy !== "number" || !Number.isFinite(ev.legitimacy) ||
+      typeof ev.soil !== "number" || !Number.isFinite(ev.soil) ||
+      typeof ev.forest !== "number" || !Number.isFinite(ev.forest) ||
+      typeof ev.drought !== "number" || !Number.isFinite(ev.drought) ||
+      typeof ev.disease !== "number" || !Number.isFinite(ev.disease) ||
+      !VALID_BLOCS.has(ev.majorityBloc as CouncilBlocId) ||
+      !Array.isArray(ev.blocs)
+    ) continue;
+
+    const blocs = ev.blocs
+      .filter((b): b is { id: CouncilBlocId; share: number } =>
+        Boolean(b) && typeof b === "object" &&
+        VALID_BLOCS.has((b as Record<string, unknown>).id as CouncilBlocId) &&
+        typeof (b as Record<string, unknown>).share === "number" &&
+        Number.isFinite((b as Record<string, unknown>).share),
+      )
+      .map((b) => ({ id: b.id, share: Math.max(0, Math.min(100, Math.round(b.share))) }));
+
+    seen.add(c.caseId);
+    const clamp01 = (v: number) => Number(Math.max(0, Math.min(1, v)).toFixed(3));
+    clean.push({
+      caseId: c.caseId,
+      year: Math.max(1, Math.floor(c.year)),
+      era: c.era as EvolutionEra,
+      dilemmaId: c.dilemmaId,
+      title: c.title,
+      prompt: c.prompt,
+      chosenOptionId: c.chosenOptionId,
+      chosenLabel: c.chosenLabel,
+      autoResolved: c.autoResolved,
+      backedByBloc: c.backedByBloc as CouncilBlocId,
+      alignedWithMajority: c.alignedWithMajority,
+      moodDelta: Math.max(-20, Math.min(20, Math.round(c.moodDelta))),
+      evidence: {
+        population: Math.max(0, Math.round(ev.population)),
+        legitimacy: clamp01(ev.legitimacy),
+        soil: clamp01(ev.soil),
+        forest: clamp01(ev.forest),
+        drought: clamp01(ev.drought),
+        disease: clamp01(ev.disease),
+        majorityBloc: ev.majorityBloc as CouncilBlocId,
+        blocs,
+      },
+      outcomeSummary: c.outcomeSummary,
+    });
+  }
+  return clean.slice(-maxCases);
 }
 
 export function downloadDecisionCasesJson(bundle: DecisionCaseBundle): void {

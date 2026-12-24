@@ -81,7 +81,7 @@ import { animateTradeBoat, makeTradeBoat } from "./trade-ships";
 import { AutoTourController, type TourStop } from "./tour";
 import { computeEraProgress, stepSimulationSpeed } from "./era-progress";
 import { downloadSagaMarkdown } from "./saga-export";
-import { buildDecisionCaseBundle, createDecisionCaseRecord, downloadDecisionCasesJson, type DecisionCaseRecord } from "./decision-export";
+import { buildDecisionCaseBundle, createDecisionCaseRecord, downloadDecisionCasesJson, sanitizeDecisionCaseRecords, type DecisionCaseRecord } from "./decision-export";
 import { disposeObject3D } from "./dispose";
 import { exchangeRegions, type NetworkConnection, type NetworkRegion } from "./simulation/network.ts";
 import { forkCulture, forkInnovations, shouldSocietyCollapse, shouldSocietyFragment } from "./simulation/lineage.ts";
@@ -1085,6 +1085,7 @@ export class Game {
         monumentRelics: [...this.monumentRelics],
       },
       strata: this.strata.exportState(),
+      decisionCases: this.decisionCases.map((c) => structuredClone(c)),
       camera: {
         target: [this.controls.target.x, this.controls.target.y, this.controls.target.z],
         position: [this.camera.position.x, this.camera.position.y, this.camera.position.z],
@@ -1138,16 +1139,33 @@ export class Game {
     this.directiveHistory.length = 0;
     this.directiveHistory.push(...save.directiveHistory);
     this.chronicle.load(save.chronicle.events, save.chronicle.checkpoints);
+    this.lastChronicleCheckpointYear = yearFromDays(this.simDays);
     this.simulation.loadCheckpoint(save.engineCheckpoint);
 
-    // Clear existing rendered people & societies and rebuild from saved state.
+    // Clear existing rendered people, animals, societies, and transient regional trackers before reload.
     for (const person of this.people) this.disposePersonMesh(person.mesh);
     this.people.length = 0;
     this.peopleByRegion.clear();
+    for (const animal of this.animals) {
+      this.peopleGroup.remove(animal.mesh);
+      this.disposeTileSubtree(animal.mesh);
+    }
+    this.animals.length = 0;
     this.societies.clear();
-    for (const society of save.societies) this.societies.set(society.islandId, structuredClone(society));
+    this.founded.clear();
+    this.founded.add("0,0");
+    for (const society of save.societies) {
+      this.societies.set(society.islandId, structuredClone(society));
+      this.founded.add(society.islandId);
+    }
+    this.fallenLineages.clear();
+    this.renewalUntil.clear();
+    this.fragmentationCooldown.clear();
+    this.lastKnownTechniques.clear();
+    this.societyDiseaseImport.clear();
+    this.catastrophe = null;
 
-    // Dispose and clear all rendered tiles, buildings, roads, ships, and animation registries before reload.
+    // Dispose and clear all rendered tiles, buildings, roads, ships, communication links, and animation registries.
     for (const tile of this.tiles.values()) {
       this.tileGroup.remove(tile.mesh);
       this.disposeTileSubtree(tile.mesh);
@@ -1158,6 +1176,13 @@ export class Game {
       this.disposeTileSubtree(route.boat);
     }
     this.tradeRoutes.clear();
+    for (const link of this.communicationLinks.values()) {
+      this.communicationGroup.remove(link.line);
+      this.communicationGroup.remove(link.pulse);
+      this.disposeTileSubtree(link.line);
+      this.disposeTileSubtree(link.pulse);
+    }
+    this.communicationLinks.clear();
     for (const edge of this.roadEdges.values()) {
       this.roadGroup.remove(edge);
       this.disposeTileSubtree(edge);
@@ -1187,6 +1212,8 @@ export class Game {
       const created = this.people[this.people.length - 1];
       if (created) {
         created.id = saved.id;
+        const suffix = Number.parseInt(saved.id.replace(/^resident-/, ""), 10);
+        if (Number.isFinite(suffix) && suffix >= this.personSerial) this.personSerial = suffix + 1;
         created.name = saved.name;
         created.homeQ = saved.homeQ;
         created.homeR = saved.homeR;
@@ -1231,6 +1258,8 @@ export class Game {
     dilemmaCard?.classList.remove("is-open");
     dilemmaCard?.setAttribute("aria-hidden", "true");
     this.strata.loadState(save.strata);
+    this.decisionCases.length = 0;
+    this.decisionCases.push(...sanitizeDecisionCaseRecords(save.decisionCases));
     this.monumentEra = null;
     this.syncEraMonument(this.simulation.snapshot.era, false);
     this.setDirective(this.directive);
@@ -2575,7 +2604,7 @@ export class Game {
     }
     const ordered = [...groups.entries()]
       .filter(([, group]) => group.kind !== "home" && group.tiles.length >= 8)
-      .filter(([islandId]) => !this.founded.has(islandId) && !this.fallenLineages.has(islandId))
+      .filter(([islandId]) => !this.founded.has(islandId) && !this.societies.has(islandId) && !this.fallenLineages.has(islandId))
       .filter(([islandId]) => (this.renewalUntil.get(islandId) ?? 0) <= this.simDays)
       .sort((a, b) => {
         const distA = hexDistance(Number(a[0].split(",")[0]), Number(a[0].split(",")[1]));
