@@ -121,11 +121,12 @@
           </label>
           <div class="quick-speeds" aria-label="Quick speed controls">
             <button type="button" data-speed="1">1×</button>
-            <button type="button" data-speed="2">2×</button>
             <button type="button" data-speed="4" class="active">4×</button>
+            <button type="button" data-speed="8">8×</button>
+            <button type="button" data-speed="96" title="Years pace (~3.5s per year — watch cities evolve live)">96×</button>
           </div>
         </div>
-        <div class="time-advance" aria-label="Time advance controls"><span>Advance</span><button type="button" data-advance="1" class="century-step">+1 yr</button><button type="button" data-advance="100" class="century-step">+100 yr</button><button type="button" data-advance="1000" class="century-step">+1000 yr</button></div>
+        <div class="time-advance" aria-label="Time advance controls"><span>Advance</span><button type="button" data-advance="1" class="century-step">+1 yr</button><button type="button" data-advance="10" class="century-step">+10 yr</button><button type="button" data-advance="100" class="century-step">+100 yr</button><button type="button" data-advance="1000" class="century-step">+1000 yr</button></div>
         <form id="world-run-form" class="world-run-form"><label>Run <input id="world-run-years" type="number" min="1" max="10000" step="1" value="100" required aria-label="Years to simulate" /> years</label><button id="run-world" type="submit">Simulate</button><button id="stop-world-run" type="button" disabled>Stop run</button><span id="world-run-status" role="status">Every generation, building, and settlement advances. Runs need this page to stay open.</span></form>
       </footer>
     </div>

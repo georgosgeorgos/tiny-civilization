@@ -414,7 +414,7 @@ export class Game {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.camera = new THREE.PerspectiveCamera(46, 1, 0.4, 9000);
-    this.camera.position.set(105, 170, 190);
+    this.camera.position.set(28, 34, 38);
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
@@ -2459,11 +2459,17 @@ export class Game {
 
   private architectureFor(tile: Tile): import("./world").ArchStyle {
     if (this.spacecraftMode) return "orbital";
-    // The same procedural terrain can host a materially different first
-    // society: origins leave distinct material traces from day one.
-    if (tile.owner === "player" && this.origin === "camp" && this.simulation.snapshot.era === "Camp") return "camp";
-    if (tile.owner === "player" && this.origin === "farmers") return "agrarian";
-    if (tile.owner === "player" && this.origin === "city") return "metro";
+    if (tile.owner === "player") {
+      const era = this.simulation.snapshot.era;
+      if (era === "Orbital") return "orbital";
+      if (era === "Industrial" || era === "Adaptive") return "metro";
+      if (era === "Civic") return "ancient";
+      if (era === "Maritime") return "harbor";
+      if (era === "Agrarian") return "agrarian";
+      if (this.origin === "city") return "metro";
+      if (this.origin === "farmers") return "agrarian";
+      if (this.origin === "camp") return "camp";
+    }
     return styleForKind(tile.kind);
   }
 
@@ -3841,6 +3847,26 @@ export class Game {
     if ((prevEra !== null && prevEra !== era) || this.strata.getLayers().length === 0) {
       const monumentInfo = ERA_MONUMENT_TITLES[era];
       this.recordStratum("era", monumentInfo.name, `${monumentInfo.name} foundation stone`);
+    }
+    if (prevEra !== null && prevEra !== era) {
+      this.upgradeSettlementSkyline();
+    }
+  }
+
+  /** Visually remodel player settlement buildings into the new Era's 3D architecture so city evolution is unmistakable. */
+  private upgradeSettlementSkyline(): void {
+    for (const tile of this.tiles.values()) {
+      if (tile.owner !== "player" || !tile.building || !tile.ready) continue;
+      if (tile.buildingMesh) {
+        tile.mesh.remove(tile.buildingMesh);
+        this.disposeTileSubtree(tile.buildingMesh);
+      }
+      tile.buildingMesh = makeBuilding(tile.building, this.architectureFor(tile));
+      tile.buildingMesh.position.y = 0.5;
+      tile.buildingMesh.scale.setScalar(0.01);
+      tile.mesh.add(tile.buildingMesh);
+      this.registerAnimatedObjects(tile.buildingMesh);
+      this.popIns.push({ object: tile.buildingMesh, t: 0, target: 1 });
     }
   }
 
