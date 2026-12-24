@@ -51,8 +51,10 @@ or your interventions.
    - **Society:** Era, climate regime, moon phase, celestial spectacles,
      **Notable Dynasties** (multi-generational houses with inherited ethos
      badges—click any living notable to smoothly focus the 3D camera onto their
-     **Dynasty Beacon**), political legitimacy summary, sticky institutions &
-     factions, innovations, practices, and clickable neighboring societies.
+     **Dynasty Beacon**), **Rival Council Blocs** (*Commons*, *Guild*, and
+     *Stewards* influence bars with aligned dynasties that also back Dilemma
+     options), political legitimacy summary, sticky institutions & factions,
+     innovations, practices, and clickable neighboring societies.
    - **Eras & What-If Lab:** Tracks your evolving **3D Era Monument** (*Hearth
      Circle* → *Starlight Tether*) ringed by permanent **Dilemma Relics**, plus
      an interactive **History Scrubber** and **What-If Fork (+25 yr)** with

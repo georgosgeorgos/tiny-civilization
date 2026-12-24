@@ -1072,3 +1072,20 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   color: #cfe4dc;
 }
 .share-caption-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bloc-list { display: grid; gap: 7px; }
+.bloc-row { display: grid; gap: 3px; }
+.bloc-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; color: var(--ink); }
+.bloc-head span { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bloc-maj {
+  font-style: normal;
+  font-size: 9px;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(124, 224, 194, 0.16);
+  color: var(--accent);
+}
+.bloc-bar { height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.bloc-fill { display: block; height: 100%; border-radius: 999px; }
+.bloc-dynasties { font-size: 9px; color: #9db2aa; }
+.dilemma-bloc-tag { display: block; font-style: normal; font-size: 10px; font-weight: 600; margin-top: 2px; }

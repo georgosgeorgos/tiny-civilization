@@ -67,6 +67,7 @@ import type { CulturalState, CultureTraits, RegionSimulationInput, SimulationInp
 import type { Capabilities, EvolutionEra } from "./simulation/evolution.ts";
 import { disposeEraMonument, ERA_MONUMENT_TITLES, makeDilemmaRelic, makeDynastyBeacon, makeEraMonument, updateEraMonument } from "./era-monuments";
 import { chooseCouncilAutoOption, pickNextDilemma, practiceFromDilemmaOption, type DilemmaOption, type HistoricalDilemma } from "./dilemmas";
+import { blocBackingForOption, computeCouncilBlocs, COUNCIL_BLOC_META, dilemmaBlocReaction } from "./council-blocs";
 import { downloadPostcardPng } from "./postcard";
 import { seedQueryUrlFromConfig, shareableUrlFromConfig } from "./presets";
 import { NotableRegistry } from "./notables";
@@ -747,6 +748,7 @@ export class Game {
       historyMesh: null,
     });
     const tile = this.tiles.get(hexKey(q, r)) as Tile;
+    if (this.ecologyLens !== "normal") this.applyEcologyLensToTile(tile);
     this.paintStratigraphy(tile, stored.history);
     if (stored.building) this.restoreBuilding(tile, stored);
   }
@@ -798,6 +800,8 @@ export class Game {
     const color = tile.baseTop.clone();
     this.applyTerritoryColor(color, tile.owner, tile.territory);
     tile.topMat.color.copy(color);
+    tile.topMat.userData.baseColorHex = color.getHex();
+    if (this.ecologyLens !== "normal") this.applyEcologyLensToTile(tile);
   }
 
   /** Render the durable residue of previous land use as low, translucent
@@ -1751,8 +1755,15 @@ export class Game {
     for (const hex of hexNeighbors(tile.q, tile.r)) {
       const next = this.tiles.get(hexKey(hex.q, hex.r));
       if (!next?.building || !next.ready || !tile.ready || next.owner !== tile.owner) continue;
-      next.topMat.color.lerp(new THREE.Color(0x6b5344), 0.18);
-      tile.topMat.color.lerp(new THREE.Color(0x6b5344), 0.12);
+      const nextBase = new THREE.Color(typeof next.topMat.userData.baseColorHex === "number" ? next.topMat.userData.baseColorHex : next.topMat.color.getHex());
+      nextBase.lerp(new THREE.Color(0x6b5344), 0.18);
+      next.topMat.userData.baseColorHex = nextBase.getHex();
+      if (this.ecologyLens === "normal") next.topMat.color.copy(nextBase);
+
+      const tileBase = new THREE.Color(typeof tile.topMat.userData.baseColorHex === "number" ? tile.topMat.userData.baseColorHex : tile.topMat.color.getHex());
+      tileBase.lerp(new THREE.Color(0x6b5344), 0.12);
+      tile.topMat.userData.baseColorHex = tileBase.getHex();
+      if (this.ecologyLens === "normal") tile.topMat.color.copy(tileBase);
       const edge = [hexKey(tile.q, tile.r), hexKey(next.q, next.r)].sort().join(":");
       if (this.roadEdges.has(edge)) continue;
       this.recordStratigraphy(next, "trade", 0.06);
@@ -4511,7 +4522,8 @@ export class Game {
       if (winter) color.lerp(new THREE.Color(0xdfe6dc), 0.55);
       else if (autumn) color.offsetHSL(-0.04, 0.05, 0.04);
       this.applyTerritoryColor(color, tile.owner, tile.territory);
-      tile.topMat.color.copy(color);
+      tile.topMat.userData.baseColorHex = color.getHex();
+      if (this.ecologyLens === "normal") tile.topMat.color.copy(color);
       if (tile.buildingMesh) {
         tile.buildingMesh.traverse((object) => {
           if (!(object instanceof THREE.Mesh) || !object.userData.crop) return;
@@ -4874,35 +4886,41 @@ export class Game {
     const snap = this.simulation.snapshot;
     const pandemicActive = Boolean(snap.pandemic && !snap.pandemic.resolved);
     for (const tile of this.tiles.values()) {
-      const mats = tile.mesh.material;
-      if (!Array.isArray(mats) || !(mats[1] instanceof THREE.MeshStandardMaterial)) continue;
-      const top = mats[1];
-      if (this.ecologyLens === "normal") {
-        if (typeof top.userData.baseColorHex === "number") {
-          top.color.setHex(top.userData.baseColorHex);
-        }
-        continue;
-      }
-      if (typeof top.userData.baseColorHex !== "number") {
-        top.userData.baseColorHex = top.color.getHex();
-      }
-      const metric = tileEcologyMetric(this.ecologyLens, {
-        q: tile.q,
-        r: tile.r,
-        coast: tile.coast,
-        elevation: tile.scaleY * 0.4,
-        hasBuilding: Boolean(tile.building),
-        isFarmOrMine: tile.building === "farm" || tile.building === "mine" || tile.building === "lumber",
-        isHub: tile.building === "market" || tile.building === "shrine" || tile.building === "hut",
-        soil: snap.ecology.soil,
-        water: snap.ecology.water,
-        forest: snap.ecology.forest,
-        disease: snap.ecology.disease,
-        drought: snap.climate.drought,
-        pandemicActive,
-      });
-      top.color.setHex(ecologyLensColorHex(this.ecologyLens, metric));
+      this.applyEcologyLensToTile(tile, snap, pandemicActive);
     }
+  }
+
+  private applyEcologyLensToTile(
+    tile: Tile,
+    snap = this.simulation.snapshot,
+    pandemicActive = Boolean(snap.pandemic && !snap.pandemic.resolved),
+  ): void {
+    const top = tile.topMat;
+    if (this.ecologyLens === "normal") {
+      if (typeof top.userData.baseColorHex === "number") {
+        top.color.setHex(top.userData.baseColorHex);
+      }
+      return;
+    }
+    if (typeof top.userData.baseColorHex !== "number") {
+      top.userData.baseColorHex = top.color.getHex();
+    }
+    const metric = tileEcologyMetric(this.ecologyLens, {
+      q: tile.q,
+      r: tile.r,
+      coast: tile.coast,
+      elevation: tile.scaleY * 0.4,
+      hasBuilding: Boolean(tile.building),
+      isFarmOrMine: tile.building === "farm" || tile.building === "mine" || tile.building === "lumber",
+      isHub: tile.building === "market" || tile.building === "shrine" || tile.building === "hut",
+      soil: snap.ecology.soil,
+      water: snap.ecology.water,
+      forest: snap.ecology.forest,
+      disease: snap.ecology.disease,
+      drought: snap.climate.drought,
+      pandemicActive,
+    });
+    top.color.setHex(ecologyLensColorHex(this.ecologyLens, metric));
   }
 
   private buildObserverPanelData(
@@ -5176,11 +5194,17 @@ export class Game {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "dilemma-option";
+        const backedBy = blocBackingForOption(option);
+        const blocMeta = COUNCIL_BLOC_META[backedBy];
         const strong = document.createElement("strong");
         strong.textContent = option.label;
+        const blocTag = document.createElement("em");
+        blocTag.className = "dilemma-bloc-tag";
+        blocTag.textContent = `Backed by ${blocMeta.name} bloc`;
+        blocTag.style.color = blocMeta.color;
         const span = document.createElement("span");
         span.textContent = option.summary;
-        btn.append(strong, span);
+        btn.append(strong, blocTag, span);
         btn.addEventListener("click", () => this.resolveDilemma(option, false));
         optionsEl.appendChild(btn);
       }
@@ -5225,6 +5249,9 @@ export class Game {
     if (eff.wood) this.wood = Math.max(0, this.wood + eff.wood);
     if (eff.gold) this.gold = Math.max(0, this.gold + eff.gold);
     if (eff.mood) this.mood = Math.max(0, Math.min(100, this.mood + eff.mood));
+    const blocs = computeCouncilBlocs(this.notables.getLiving(), this.simulation.snapshot.institutions);
+    const reaction = dilemmaBlocReaction(option, blocs);
+    this.mood = Math.max(0, Math.min(100, this.mood + reaction.moodDelta));
     if (eff.knowledge) {
       this.technology += eff.knowledge;
       this.simulation.addKnowledge(eff.knowledge);
@@ -5245,7 +5272,7 @@ export class Game {
     this.simulation.setStores({ food: this.food, wood: this.wood, gold: this.gold });
 
     const actor = auto ? "The council resolved" : "Decree enacted on";
-    this.setHint(`${actor} ${active.dilemma.title}: “${option.label}.”`);
+    this.setHint(`${actor} ${active.dilemma.title}: “${option.label}.” ${reaction.note}`);
     this.ambience.playMilestone();
     this.refreshHud();
   }

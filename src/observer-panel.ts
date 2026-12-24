@@ -6,6 +6,7 @@ import type { Society } from "./game-types";
 import type { NotableCitizen } from "./notables";
 import { ERA_MONUMENT_TITLES, EVOLUTION_ERAS } from "./era-progress.ts";
 import { politicalSummary } from "./simulation/institutions.ts";
+import { computeCouncilBlocs } from "./council-blocs.ts";
 import { buildCausalDiff, simulateAlternateHistory, WHAT_IF_POLICIES, type BranchComparison, type WhatIfPolicyId } from "./timeline-lab";
 import { formatDailyShareCaption } from "./presets.ts";
 
@@ -276,6 +277,9 @@ export class ObserverPanel {
       } else if (target.dataset.runWhatif !== undefined) {
         this.runWhatIfBranch();
       } else if (target.dataset.playWhatif !== undefined) {
+        this.scrubIndex = null;
+        this.lastBranch = null;
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         this.onPlayWhatIfFork?.(this.whatIfPolicy);
       } else if (target.dataset.copyCaption) {
         this.onCopyCaption?.(target.dataset.copyCaption);
@@ -469,6 +473,20 @@ export class ObserverPanel {
       `)
       .join("");
 
+    const blocs = computeCouncilBlocs(data.notables, snap.institutions);
+    const blocRows = blocs
+      .map((b) => `
+        <div class="bloc-row">
+          <div class="bloc-head">
+            <strong>${esc(b.name)}${b.isMajority ? ` <em class="bloc-maj">Majority</em>` : ""}</strong>
+            <span>${b.share}%</span>
+          </div>
+          <div class="bloc-bar"><span class="bloc-fill" style="width:${b.share}%;background:${b.color}"></span></div>
+          ${b.dynasties.length > 0 ? `<div class="bloc-dynasties">${esc(b.dynasties.join(" · "))}</div>` : ""}
+        </div>
+      `)
+      .join("");
+
     const institutions = snap.institutions.forms.length > 0
       ? snap.institutions.forms.map((f) => `<span class="pill pill-inst">${esc(f)}</span>`).join("")
       : `<span class="muted-note">Informal customs</span>`;
@@ -545,6 +563,10 @@ export class ObserverPanel {
       <div class="panel-card">
         <div class="panel-card-title">Cultural Character</div>
         ${traitRows}
+      </div>
+      <div class="panel-card">
+        <div class="panel-card-title">Rival Council Blocs</div>
+        <div class="bloc-list">${blocRows}</div>
       </div>
       <div class="panel-card">
         <div class="panel-card-title">Institutions (Legitimacy ${Math.round(snap.institutions.legitimacy * 100)}%)</div>
