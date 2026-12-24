@@ -74,7 +74,7 @@ import { NotableRegistry } from "./notables";
 import { StratigraphicArchive, type StratumKind } from "./strata";
 import { advanceCelestialEvent, moonPhaseFromDays, rollCelestialEvent, type CelestialEventState } from "./celestial";
 import { CelebrationSystem } from "./celebration";
-import { nextQuality, parseQuality, QUALITY_PROFILES, QUALITY_STORAGE_KEY, type GraphicsQuality } from "./quality";
+import { isSoftwareRenderer, nextQuality, parseQuality, QUALITY_PROFILES, QUALITY_STORAGE_KEY, type GraphicsQuality } from "./quality";
 import { ECOLOGY_LENS_HINTS, ECOLOGY_LENS_LABELS, ecologyLensColorHex, nextEcologyLens, tileEcologyMetric, type EcologyLensMode } from "./ecology-lens";
 import { computeAtmosphereState, type AtmosphereState } from "./atmosphere-state";
 import { animateTradeBoat, makeTradeBoat } from "./trade-ships";
@@ -256,9 +256,10 @@ export class Game {
     majorityBloc: "commons",
     pandemicActive: false,
   });
-  private renderScale = 1.5;
+  private renderScale = 1.25;
   private qualityTimer = 0;
   private qualityFrames = 0;
+  private lastRenderMs = 0;
   private cosmicMode = false;
   private observatoryView: ObservatoryView = "world";
   private readonly visualStyle: SimulationConfig["visualStyle"];
@@ -387,7 +388,7 @@ export class Game {
     this.spacecraftMode = config.origin === "spacecraft";
     this.worldState = new WorldState(config.seed, config.archetype);
     this.weatherPace = config.temperament === "calm" ? 1.65 : config.temperament === "wild" ? 0.72 : 1;
-    this.terrainChunks = new TerrainChunks(this.worldState, 31, 148, this.visualStyle);
+    this.terrainChunks = new TerrainChunks(this.worldState, 19, 128, this.visualStyle);
     const baseStores = config.resources === "lean" ? { gold: 36, food: 12, wood: 8 } : config.resources === "abundant" ? { gold: 120, food: 40, wood: 32 } : { gold: 72, food: 22, wood: 16 };
     const startingStores = {
       gold: baseStores.gold + this.originProfile.storeBonus.gold,
@@ -403,11 +404,11 @@ export class Game {
     this.technology = Math.max(config.technology === "advanced" ? 90 : config.technology === "developing" ? 30 : 0, this.originProfile.knowledgeFloor);
     this.simulation = new SimulationClient(config.seed, startingStores, this.technology);
     this.weatherUntil = this.weatherDays + 0.75 * this.weatherPace;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: "default" });
     this.renderer.setClearColor(0x000000, this.spacecraftMode ? 0 : 1);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.renderScale));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -447,7 +448,7 @@ export class Game {
 
     this.sunLight = new THREE.DirectionalLight(0xfff0d2, 3.1);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.bias = -0.0008;
     this.sunLight.shadow.normalBias = 0.035;
     this.sunLight.shadow.camera.near = 4;
@@ -687,7 +688,7 @@ export class Game {
     const mesh = new THREE.Mesh(this.hexGeo, [cliff, top, bottom]);
     mesh.position.set(x, baseY, z);
     mesh.scale.y = scaleY;
-    mesh.castShadow = true;
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.userData = { q, r };
     this.tileGroup.add(mesh);
@@ -5391,7 +5392,20 @@ export class Game {
   private initQualityPreset(): void {
     let saved: string | null = null;
     try { saved = window.localStorage.getItem(QUALITY_STORAGE_KEY); } catch { /* ignore */ }
-    this.applyQualityPreset(parseQuality(saved), false);
+    if (saved) {
+      this.applyQualityPreset(parseQuality(saved), false);
+      return;
+    }
+    const gl = this.renderer.getContext();
+    const debugInfo = gl.getExtension("WEBGL_debug_renderer_info");
+    const rendererName = debugInfo ? String(gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) ?? "") : String(gl.getParameter(gl.RENDERER) ?? "");
+    const lowCpu = (navigator.hardwareConcurrency ?? 8) <= 4;
+    if (isSoftwareRenderer(rendererName) || lowCpu) {
+      this.applyQualityPreset("eco", false);
+      this.setHint("CPU-friendly Eco graphics enabled automatically for smooth playback (click Quality to change).");
+      return;
+    }
+    this.applyQualityPreset("balanced", false);
   }
 
   private applyQualityPreset(preset: GraphicsQuality, announce: boolean): void {
@@ -5570,14 +5584,18 @@ export class Game {
     this.qualityFrames += 1;
     if (this.qualityTimer < 2) return;
     const fps = this.qualityFrames / this.qualityTimer;
-    const next = fps < 48 ? Math.max(1, this.renderScale - 0.2) : fps > 58 ? Math.min(2, this.renderScale + 0.1) : this.renderScale;
     this.qualityTimer = 0;
     this.qualityFrames = 0;
+    if (fps < 22 && this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.enabled = false;
+      this.sunLight.castShadow = false;
+    }
+    const maxCap = QUALITY_PROFILES[this.qualityPreset].pixelRatioCap;
+    const next = fps < 36 ? Math.max(0.85, Number((this.renderScale - 0.15).toFixed(2))) : fps > 55 ? Math.min(maxCap, Number((this.renderScale + 0.1).toFixed(2))) : this.renderScale;
     if (next === this.renderScale) return;
     this.renderScale = next;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.renderScale));
     this.resize();
-    this.bloom.enabled = this.renderScale >= 1.25;
   }
 
   private loop = (): void => {
@@ -5703,7 +5721,19 @@ export class Game {
       object.rotation.z = Math.sin(time) * 0.15;
     }
 
-    this.composer.render();
+    if (!document.hidden) {
+      const targetFps = QUALITY_PROFILES[this.qualityPreset].targetFps;
+      const minFrameMs = targetFps < 60 ? 1000 / targetFps : 0;
+      const nowRenderMs = performance.now();
+      if (minFrameMs === 0 || nowRenderMs - this.lastRenderMs >= minFrameMs - 2) {
+        this.lastRenderMs = nowRenderMs;
+        if (this.bloom.enabled) {
+          this.composer.render();
+        } else {
+          this.renderer.render(this.scene, this.camera);
+        }
+      }
+    }
     requestAnimationFrame(this.loop);
   };
 }

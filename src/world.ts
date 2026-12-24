@@ -3,8 +3,8 @@ import type { WorldArchetype } from "./config";
 
 export const WORLD_CELL = 36;
 /** Full-detail, interactive terrain radius. The instanced horizon extends beyond it. */
-export const VIEW_RADIUS = 30;
-export const UNLOAD_RADIUS = 46;
+export const VIEW_RADIUS = 18;
+export const UNLOAD_RADIUS = 28;
 
 export type LandKind =
   | "home"
